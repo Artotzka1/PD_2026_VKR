@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.domain.dto.document import DocumentDTO, ParagraphDTO
+from app.domain.dto.document import DocumentDTO, ParagraphDTO, TableDTO
 from app.rule_engine.engine import RuleEngine
 from app.rule_engine.registry import RULE_REGISTRY
 from app.rule_engine.rules.objects.appendices import AppendicesRule
@@ -39,6 +39,50 @@ def test_figures_rule_valid():
     rule = FiguresRule()
     violations = rule.check(doc, {})
     assert len(violations) == 0
+
+
+def test_figures_rule_reference_inside_table():
+    """Verify that reference to figure located inside TableDTO cell is recognized."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(
+                text="Рисунок 1 — Структурная схема сервиса",
+                style_name="Normal",
+                alignment="CENTER",
+                indent_mm=0.0,
+            ),
+        ],
+        tables=[
+            TableDTO(
+                rows_count=1,
+                cols_count=2,
+                text_content=[["Компонент", "См. рисунок 1"]],
+            )
+        ],
+    )
+    rule = FiguresRule()
+    violations = rule.check(doc, {})
+    assert len(violations) == 0
+
+
+def test_figures_rule_sequential_numbering_skip_and_duplicate():
+    """Test skip in figure numbering (1 -> 3) and duplicate numbering (3 and 3)."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(text="Схемы на рис. 1, рис. 3.", style_name="Normal"),
+            ParagraphDTO(text="Рисунок 1 — Схема 1", style_name="Normal", alignment="CENTER"),
+            # Skipped 2 -> jumps to 3!
+            ParagraphDTO(text="Рисунок 3 — Схема 3", style_name="Normal", alignment="CENTER"),
+            # Duplicate 3!
+            ParagraphDTO(text="Рисунок 3 — Схема 3 повтор", style_name="Normal", alignment="CENTER"),
+        ]
+    )
+    rule = FiguresRule()
+    violations = rule.check(doc, {})
+
+    error_messages = [v.message for v in violations if v.severity == "ERROR"]
+    assert any("сквозная нумерация рисунков" in m for m in error_messages)
+    assert any("Дублирование номера рисунка" in m for m in error_messages)
 
 
 def test_figures_rule_caption_above_image():
@@ -139,6 +183,24 @@ def test_tables_rule_valid():
     rule = TablesRule()
     violations = rule.check(doc, {})
     assert len(violations) == 0
+
+
+def test_tables_rule_sequential_skip_and_duplicate():
+    """Test skip in table numbering (1 -> 3) and duplicate numbering."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(text="Данные в табл. 1 и табл. 3.", style_name="Normal"),
+            ParagraphDTO(text="Таблица 1 — Набор 1", style_name="Normal", alignment="LEFT", indent_mm=0.0),
+            ParagraphDTO(text="Таблица 3 — Набор 2", style_name="Normal", alignment="LEFT", indent_mm=0.0),
+            ParagraphDTO(text="Таблица 3 — Набор 3", style_name="Normal", alignment="LEFT", indent_mm=0.0),
+        ]
+    )
+    rule = TablesRule()
+    violations = rule.check(doc, {})
+
+    error_messages = [v.message for v in violations if v.severity == "ERROR"]
+    assert any("сквозная нумерация таблиц" in m for m in error_messages)
+    assert any("Дублирование номера таблицы" in m for m in error_messages)
 
 
 def test_tables_rule_missing_reference():
@@ -296,6 +358,50 @@ def test_appendices_rule_missing_title():
     assert v.rule_id == "APPENDICES_FORMAT"
     assert v.severity == "ERROR"
     assert "Приложение должно иметь содержательное название" in v.message
+
+
+def test_appendices_rule_forbidden_gost_letters():
+    """Test that forbidden letters (Ё, З, Й, О, Ч, Ь, Ъ, Ы, Latin I, O) trigger GOST error."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(text="ПРИЛОЖЕНИЕ З — Запрещенная буква З", style_name="Heading 1"),
+            ParagraphDTO(text="ПРИЛОЖЕНИЕ О — Запрещенная буква О", style_name="Heading 1"),
+        ]
+    )
+    rule = AppendicesRule()
+    violations = rule.check(doc, {})
+
+    assert len(violations) >= 2
+    assert any("буквой 'З'" in v.message for v in violations)
+    assert any("буквой 'О'" in v.message for v in violations)
+
+
+def test_appendices_rule_alphabetical_order():
+    """Test that out-of-order appendices (Б before А) trigger an error."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(text="ПРИЛОЖЕНИЕ Б — Второй раздел", style_name="Heading 1"),
+            ParagraphDTO(text="ПРИЛОЖЕНИЕ А — Первый раздел", style_name="Heading 1"),
+        ]
+    )
+    rule = AppendicesRule()
+    violations = rule.check(doc, {})
+
+    assert any("Нарушена алфавитная последовательность" in v.message for v in violations)
+
+
+def test_appendices_rule_missing_reference_in_body():
+    """Test error when document body does not mention the appendix."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(text="Основной текст диплома без ссылок.", style_name="Normal"),
+            ParagraphDTO(text="ПРИЛОЖЕНИЕ А — Исходный код системы", style_name="Heading 1"),
+        ]
+    )
+    rule = AppendicesRule()
+    violations = rule.check(doc, {})
+
+    assert any("отсутствует ссылка на Приложение А" in v.message for v in violations)
 
 
 # ==========================================

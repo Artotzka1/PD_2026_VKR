@@ -17,7 +17,7 @@ class CrossReferencesRule(BaseRule):
     """Validates that all bibliography citations in body text exist and all sources are cited."""
 
     def check(self, doc: DocumentDTO, params: dict) -> list[ViolationDTO]:
-        """Verify cross-references between body paragraphs and bibliography entries.
+        """Verify cross-references between body paragraphs, tables, and bibliography entries.
 
         Args:
             doc: Extracted document DTO.
@@ -34,7 +34,7 @@ class CrossReferencesRule(BaseRule):
 
         # Collect all referenced source IDs from body paragraphs
         referenced_ids: set[int] = set()
-        ref_locations: dict[int, list[tuple[int, str]]] = {}  # source_id -> list of (paragraph_idx, snippet)
+        ref_locations: dict[int, list[tuple[int | None, str]]] = {}  # source_id -> list of (paragraph_idx, snippet)
 
         for i, p in enumerate(body_paragraphs):
             text = p.text.strip()
@@ -47,6 +47,22 @@ class CrossReferencesRule(BaseRule):
                 for num in nums:
                     referenced_ids.add(num)
                     ref_locations.setdefault(num, []).append((i, text[:60]))
+
+        # Also collect citations from tables (doc.tables)
+        for tbl_idx, table in enumerate(doc.tables):
+            for row_idx, row in enumerate(table.text_content):
+                for cell_text in row:
+                    cell_clean = cell_text.strip()
+                    if not cell_clean:
+                        continue
+                    for match in BRACKET_REF_REGEX.finditer(cell_clean):
+                        content = match.group(1)
+                        nums = parse_bracket_content(content)
+                        for num in nums:
+                            referenced_ids.add(num)
+                            ref_locations.setdefault(num, []).append(
+                                (None, f"Таблица {tbl_idx + 1} (строка {row_idx + 1}): {cell_clean[:50]}")
+                            )
 
         # 1. Broken citations: referenced in body text, but missing in bibliography
         broken_ids = sorted(referenced_ids - actual_ids)

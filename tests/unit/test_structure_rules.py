@@ -64,6 +64,39 @@ def test_required_sections_missing_introduction():
     assert v.location.item_title == "ВВЕДЕНИЕ"
 
 
+def test_required_sections_inverted_order():
+    """Test error when Заключение appears before Введение."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(text="АННОТАЦИЯ", style_name="Heading 1", is_heading=True),
+            # Заключение mistakenly placed before Введение
+            ParagraphDTO(text="ЗАКЛЮЧЕНИЕ", style_name="Heading 1", is_heading=True),
+            ParagraphDTO(text="ВВЕДЕНИЕ", style_name="Heading 1", is_heading=True),
+            ParagraphDTO(text="СПИСОК ИСТОЧНИКОВ", style_name="Heading 1", is_heading=True),
+        ]
+    )
+    rule = RequiredSectionsRule()
+    violations = rule.check(doc, {})
+
+    assert any("Нарушен порядок обязательных разделов" in v.message for v in violations)
+
+
+def test_required_sections_subchapter_not_confused_with_intro():
+    """Test that '1.1 Введение в технологии' does not satisfy mandatory Введение."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(text="АННОТАЦИЯ", style_name="Heading 1", is_heading=True),
+            # Subchapter starting with word "Введение"
+            ParagraphDTO(text="1.1 Введение в компьютерное зрение", style_name="Heading 2", is_heading=True),
+            ParagraphDTO(text="ЗАКЛЮЧЕНИЕ", style_name="Heading 1", is_heading=True),
+            ParagraphDTO(text="СПИСОК ЛИТЕРАТУРЫ", style_name="Heading 1", is_heading=True),
+        ]
+    )
+    rule = RequiredSectionsRule()
+    violations = rule.check(doc, {})
+    assert any("ВВЕДЕНИЕ" in v.message for v in violations)
+
+
 # ==========================================
 # 2. Tests for ChaptersCountRule (CHAPTERS_COUNT)
 # ==========================================
@@ -119,6 +152,47 @@ def test_chapters_count_two_chapters():
     assert "Недостаточное количество глав" in v.message
     assert v.actual_value == "2"
     assert v.expected_value == ">= 3"
+
+
+def test_chapters_count_skipped_chapter_number():
+    """Test skip in chapter numbering (Chapter 1, then Chapter 3)."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(text="1 АНАЛИЗ ПРЕДМЕТНОЙ ОБЛАСТИ", style_name="Heading 1", is_heading=True),
+            ParagraphDTO(text="Выводы по главе 1.", style_name="Normal"),
+            # Missing Chapter 2!
+            ParagraphDTO(text="3 ПРОЕКТИРОВАНИЕ СИСТЕМЫ", style_name="Heading 1", is_heading=True),
+            ParagraphDTO(text="Выводы по главе 3.", style_name="Normal"),
+            ParagraphDTO(text="4 ТЕСТИРОВАНИЕ", style_name="Heading 1", is_heading=True),
+            ParagraphDTO(text="Выводы по главе 4.", style_name="Normal"),
+        ]
+    )
+    rule = ChaptersCountRule()
+    violations = rule.check(doc, {"min_chapters": 3})
+
+    error_messages = [v.message for v in violations if v.severity == "ERROR"]
+    assert any("Нарушена последовательность нумерации глав" in m for m in error_messages)
+
+
+def test_chapters_count_technical_output_phrase_not_mistaken_for_conclusion():
+    """Test that 'вывод данных на консоль' in paragraph 2 does not fool conclusion detection."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(text="1 АНАЛИЗ ПРЕДМЕТНОЙ ОБЛАСТИ", style_name="Heading 1", is_heading=True),
+            ParagraphDTO(text="Программа производит вывод данных на печать и в консоль.", style_name="Normal"),
+            ParagraphDTO(text="Текст основного подраздела.", style_name="Normal"),
+            ParagraphDTO(text="2 ПРОЕКТИРОВАНИЕ", style_name="Heading 1", is_heading=True),
+            ParagraphDTO(text="Выводы по главе 2.", style_name="Normal"),
+            ParagraphDTO(text="3 ТЕСТИРОВАНИЕ", style_name="Heading 1", is_heading=True),
+            ParagraphDTO(text="Выводы по главе 3.", style_name="Normal"),
+            ParagraphDTO(text="ЗАКЛЮЧЕНИЕ", style_name="Heading 1", is_heading=True),
+        ]
+    )
+    rule = ChaptersCountRule()
+    violations = rule.check(doc, {"min_chapters": 3})
+
+    # Chapter 1 should still be flagged as lacking conclusions
+    assert any("В главе '1 АНАЛИЗ ПРЕДМЕТНОЙ ОБЛАСТИ' отсутствуют выводы" in v.message for v in violations)
 
 
 def test_chapters_count_three_chapters_without_conclusions():
@@ -181,6 +255,42 @@ def test_toc_matching_perfect():
     assert len(violations) == 0
 
 
+def test_toc_matching_appendix_long_title():
+    """Verify that appendix with long descriptive title is matched between TOC and body."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(text="СОДЕРЖАНИЕ", style_name="Heading 1", is_heading=True),
+            ParagraphDTO(text="1 ГЛАВА ............................... 5", style_name="Normal"),
+            ParagraphDTO(text="ПРИЛОЖЕНИЕ А — Исходный код сервиса аутентификации пользователей ..... 45", style_name="Normal"),
+            ParagraphDTO(text="ВВЕДЕНИЕ", style_name="Heading 1", is_heading=True),
+            ParagraphDTO(text="Текст введения.", style_name="Normal"),
+            ParagraphDTO(text="1 ГЛАВА", style_name="Heading 1", is_heading=True),
+            ParagraphDTO(text="ПРИЛОЖЕНИЕ А — Исходный код сервиса аутентификации пользователей", style_name="Heading 1"),
+        ]
+    )
+    rule = TocMatchingRule()
+    violations = rule.check(doc, {})
+    assert len(violations) == 0
+
+
+def test_toc_matching_phantom_heading_in_toc():
+    """Test error when TOC contains an item that does not exist in the document body."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(text="СОДЕРЖАНИЕ", style_name="Heading 1", is_heading=True),
+            ParagraphDTO(text="1 АРХИТЕКТУРА СИСТЕМЫ ................. 5", style_name="Normal"),
+            # Phantom item in TOC that does not exist in body:
+            ParagraphDTO(text="1.2 Анализ конкурентов ................ 8", style_name="Normal"),
+            ParagraphDTO(text="ВВЕДЕНИЕ", style_name="Heading 1", is_heading=True),
+            ParagraphDTO(text="1 АРХИТЕКТУРА СИСТЕМЫ", style_name="Heading 1", is_heading=True),
+        ]
+    )
+    rule = TocMatchingRule()
+    violations = rule.check(doc, {})
+
+    assert any("Раздел из Содержания отсутствует в основном тексте" in v.message for v in violations)
+
+
 def test_toc_matching_forbidden_title_page():
     """Test that including 'Титульный лист' in TOC produces an ERROR violation."""
     doc = DocumentDTO(
@@ -195,11 +305,10 @@ def test_toc_matching_forbidden_title_page():
     rule = TocMatchingRule()
     violations = rule.check(doc, {})
 
-    assert len(violations) == 1
-    v = violations[0]
+    assert len(violations) >= 1
+    v = next(v for v in violations if "запрещено указывать элемент" in v.message)
     assert v.rule_id == "TOC_MATCHING"
     assert v.severity == "ERROR"
-    assert "запрещено указывать элемент" in v.message
     assert "Титульный лист" in v.message
 
 

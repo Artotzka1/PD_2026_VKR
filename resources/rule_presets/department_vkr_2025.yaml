@@ -36,6 +36,8 @@ rules:
     min_count: 50
     min_foreign_percent: 5.0
     max_electronic_percent: 50.0
+  SOURCES_FORMAT:
+    enabled: true
   CROSS_REFERENCES:
     enabled: true
   LISTS_FORMAT:

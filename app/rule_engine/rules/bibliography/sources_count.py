@@ -8,11 +8,18 @@ from app.rule_engine.base import BaseRule
 from app.rule_engine.registry import register_rule
 from app.rule_engine.rules.bibliography.utils import (
     extract_sources,
+    is_foreign_source_text,
     split_document_by_bibliography,
 )
 
-ELECTRONIC_SOURCE_REGEX = re.compile(r"\bURL\b|https?://", re.IGNORECASE)
-ACCESS_DATE_REGEX = re.compile(r"\(дата обращения:?.*?\)", re.IGNORECASE)
+ELECTRONIC_SOURCE_REGEX = re.compile(
+    r"\bURL\b|https?://|www\.|\bэлектронный\s+ресурс\b|режим\s+доступа",
+    re.IGNORECASE,
+)
+ACCESS_DATE_REGEX = re.compile(
+    r"[\(\[]\s*(?:дата\s+обращения|date\s+of\s+access)[:\s]+[^\)\]]+[\)\]]",
+    re.IGNORECASE,
+)
 
 
 @register_rule("SOURCES_COUNT")
@@ -60,9 +67,9 @@ class SourcesCountRule(BaseRule):
         if total_sources == 0:
             return violations
 
-        # 2. Check foreign sources proportion
+        # 2. Check foreign sources proportion (using smart text analyzer)
         foreign_count = sum(
-            1 for text in sources.values() if re.search(r"[A-Za-z]", text)
+            1 for text in sources.values() if is_foreign_source_text(text)
         )
         foreign_percent = (foreign_count / total_sources) * 100.0
 
@@ -87,7 +94,7 @@ class SourcesCountRule(BaseRule):
             if ELECTRONIC_SOURCE_REGEX.search(text):
                 electronic_count += 1
 
-                # 4. Check date of access: r"\(дата обращения:.*?\)"
+                # 4. Check date of access: '(дата обращения: ...)' or '[дата обращения: ...]'
                 if not ACCESS_DATE_REGEX.search(text):
                     violations.append(
                         ViolationDTO(
