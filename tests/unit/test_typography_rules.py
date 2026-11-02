@@ -1,6 +1,9 @@
 """Unit tests for typography and headings validation rules."""
 
+from pathlib import Path
+
 import pytest
+import yaml
 from docx import Document
 from docx.shared import Mm
 
@@ -385,6 +388,220 @@ def test_headings_format_skips_non_headings():
     rule = HeadingsFormatRule()
     violations = rule.check(doc, {})
     assert len(violations) == 0
+
+
+def test_headings_format_level1_center_alignment_valid():
+    """Test correct Level 1 heading aligned to center (item 33)."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(
+                text="1 АРХИТЕКТУРА СИСТЕМЫ",
+                style_name="Heading 1",
+                is_heading=True,
+                alignment="CENTER",
+                indent_mm=0.0,
+            )
+        ]
+    )
+    rule = HeadingsFormatRule()
+    violations = rule.check(doc, {})
+    assert len(violations) == 0
+
+
+def test_headings_format_level1_invalid_alignment():
+    """Test erroneous Level 1 heading aligned to the left instead of center (item 33)."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(
+                text="ВВЕДЕНИЕ",
+                style_name="Heading 1",
+                is_heading=True,
+                alignment="LEFT",
+                indent_mm=0.0,
+            )
+        ]
+    )
+    rule = HeadingsFormatRule()
+    violations = rule.check(doc, {})
+
+    assert len(violations) == 1
+    v = violations[0]
+    assert v.rule_id == "HEADINGS_FORMAT"
+    assert v.severity == "ERROR"
+    assert "по центру" in v.message
+    assert v.location.paragraph_index == 0
+    assert v.actual_value == "LEFT"
+    assert v.expected_value == "CENTER"
+
+
+def test_headings_format_level2_left_alignment_valid():
+    """Test correct Level 2 heading aligned to the left (item 34)."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(
+                text="1.1 Обзор аналогов",
+                style_name="Heading 2",
+                is_heading=True,
+                alignment="LEFT",
+                indent_mm=12.5,
+            )
+        ]
+    )
+    rule = HeadingsFormatRule()
+    violations = rule.check(doc, {})
+    assert len(violations) == 0
+
+
+def test_headings_format_level2_invalid_alignment():
+    """Test erroneous Level 2 heading aligned to center instead of left (item 34)."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(
+                text="1.1 Обзор аналогов",
+                style_name="Heading 2",
+                is_heading=True,
+                alignment="CENTER",
+                indent_mm=12.5,
+            )
+        ]
+    )
+    rule = HeadingsFormatRule()
+    violations = rule.check(doc, {})
+
+    assert len(violations) == 1
+    v = violations[0]
+    assert v.rule_id == "HEADINGS_FORMAT"
+    assert v.severity == "ERROR"
+    assert "по левому краю" in v.message
+    assert v.actual_value == "CENTER"
+    assert v.expected_value == "LEFT"
+
+
+def test_headings_format_level2_allowed_alignments_from_params():
+    """Test that allowed Level 2 alignments are taken from params, not hardcoded."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(
+                text="1.1 Обзор аналогов",
+                style_name="Heading 2",
+                is_heading=True,
+                alignment="JUSTIFY",
+                indent_mm=12.5,
+            )
+        ]
+    )
+    rule = HeadingsFormatRule()
+
+    assert len(rule.check(doc, {})) == 1
+    assert len(rule.check(doc, {"l2_allowed_alignments": ["LEFT", "JUSTIFY"]})) == 0
+
+
+@pytest.mark.parametrize(
+    ("text", "expected_number"),
+    [
+        ("3.1. Маркетинговое исследование", "3.1"),
+        ("1.2.3. Настройка маршрутизации", "1.2.3"),
+    ],
+)
+def test_headings_format_level2_number_with_dot(text, expected_number):
+    """Test erroneous Level 2 heading with a dot after its number (item 34)."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(
+                text=text,
+                style_name="Heading 2",
+                is_heading=True,
+                indent_mm=12.5,
+            )
+        ]
+    )
+    rule = HeadingsFormatRule()
+    violations = rule.check(doc, {})
+
+    assert len(violations) == 1
+    v = violations[0]
+    assert v.rule_id == "HEADINGS_FORMAT"
+    assert v.severity == "ERROR"
+    assert "номера" in v.message
+    assert v.actual_value == f"{expected_number}."
+    assert v.expected_value == expected_number
+
+
+def test_headings_format_level2_abbreviation():
+    """Test Level 2 heading containing an abbreviation (item 32)."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(
+                text="1.2 Настройка протокола OSPF",
+                style_name="Heading 2",
+                is_heading=True,
+                indent_mm=12.5,
+            )
+        ]
+    )
+    rule = HeadingsFormatRule()
+    violations = rule.check(doc, {})
+
+    assert len(violations) == 1
+    v = violations[0]
+    assert v.rule_id == "HEADINGS_FORMAT"
+    assert v.severity == "WARNING"
+    assert "аббревиатуры" in v.message
+    assert v.actual_value == "OSPF"
+
+
+def test_headings_format_abbreviation_severity_from_params():
+    """Test that abbreviation violation severity is configurable via params."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(
+                text="2.1 Проектирование СУБД",
+                style_name="Heading 2",
+                is_heading=True,
+                indent_mm=12.5,
+            )
+        ]
+    )
+    rule = HeadingsFormatRule()
+    violations = rule.check(doc, {"abbreviations_severity": "ERROR"})
+
+    assert len(violations) == 1
+    assert violations[0].severity == "ERROR"
+
+
+def test_headings_format_level2_all_caps_not_reported_as_abbreviations():
+    """Test that an ALL CAPS Level 2 heading yields only the case violation, not per-word abbreviations."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(
+                text="1.1 ОБЗОР АНАЛОГОВ",
+                style_name="Heading 2",
+                is_heading=True,
+                indent_mm=12.5,
+            )
+        ]
+    )
+    rule = HeadingsFormatRule()
+    violations = rule.check(doc, {})
+
+    assert len(violations) == 1
+    assert "строчными" in violations[0].message
+
+
+def test_headings_format_params_in_department_preset():
+    """Verify that HEADINGS_FORMAT thresholds live in department_vkr_2025.yaml."""
+    preset_path = Path(__file__).resolve().parents[2] / "resources" / "rule_presets" / "department_vkr_2025.yaml"
+    with open(preset_path, "r", encoding="utf-8") as f:
+        rules = yaml.safe_load(f)["rules"]
+
+    headings = rules["HEADINGS_FORMAT"]
+    assert headings["enabled"] is True
+    assert headings["l1_max_indent_mm"] == 1.0
+    assert headings["l2_expected_indent_mm"] == 12.5
+    assert headings["l2_indent_tolerance_mm"] == 1.5
+    assert headings["l1_expected_alignment"] == "CENTER"
+    assert headings["l2_allowed_alignments"] == ["LEFT"]
+    assert headings["abbreviations_severity"] == "WARNING"
 
 
 # ==========================================

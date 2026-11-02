@@ -7,6 +7,12 @@ from app.domain.dto.violation import LocationDTO, ViolationDTO
 from app.rule_engine.base import BaseRule
 from app.rule_engine.registry import register_rule
 
+# Subsection number followed by a dot: "3.1.", "1.2.3." (but not "3.1" or "3.1.2")
+L2_NUMBER_WITH_DOT_REGEX = re.compile(r"^\s*(?:подраздел\s+)?(\d+(?:\.\d+)+)\.(?!\d)", re.IGNORECASE)
+
+# Abbreviation: a standalone word of two or more capital letters ("OSPF", "СУБД", "IP")
+ABBREVIATION_REGEX = re.compile(r"\b[A-ZА-ЯЁ]{2,}\b")
+
 
 def _is_heading_paragraph(p: ParagraphDTO) -> bool:
     """Determine whether paragraph is a heading by flag or style name."""
@@ -79,7 +85,10 @@ class HeadingsFormatRule(BaseRule):
             doc: Extracted document DTO.
             params: Parameters including 'l1_max_indent_mm' (default 1.0),
                     'l2_expected_indent_mm' (default 12.5),
-                    'l2_indent_tolerance_mm' (default 1.5).
+                    'l2_indent_tolerance_mm' (default 1.5),
+                    'l1_expected_alignment' (default 'CENTER'),
+                    'l2_allowed_alignments' (default ['LEFT']),
+                    'abbreviations_severity' (default 'WARNING').
 
         Returns:
             List of detected ViolationDTO instances (empty if compliant).
@@ -87,6 +96,9 @@ class HeadingsFormatRule(BaseRule):
         l1_max_indent_mm = float(params.get("l1_max_indent_mm", 1.0))
         l2_expected_indent_mm = float(params.get("l2_expected_indent_mm", 12.5))
         l2_indent_tolerance_mm = float(params.get("l2_indent_tolerance_mm", 1.5))
+        l1_expected_alignment = str(params.get("l1_expected_alignment", "CENTER")).upper()
+        l2_allowed_alignments = [str(a).upper() for a in params.get("l2_allowed_alignments", ["LEFT"])]
+        abbreviations_severity = str(params.get("abbreviations_severity", "WARNING"))
 
         violations: list[ViolationDTO] = []
 
@@ -139,7 +151,23 @@ class HeadingsFormatRule(BaseRule):
                         )
                     )
 
-                # 3. No dot at the end
+                # 3. Level 1 must be centered (unknown alignment is not judged)
+                if p.alignment is not None and p.alignment.upper() != l1_expected_alignment:
+                    violations.append(
+                        ViolationDTO(
+                            rule_id=self.rule_id,
+                            severity="ERROR",
+                            message=(
+                                f"Заголовок 1 уровня должен быть выровнен по центру. "
+                                f"Обнаружено выравнивание: {p.alignment}."
+                            ),
+                            location=LocationDTO(paragraph_index=i, snippet=snippet),
+                            actual_value=p.alignment,
+                            expected_value=l1_expected_alignment,
+                        )
+                    )
+
+                # 4. No dot at the end
                 if text.endswith("."):
                     violations.append(
                         ViolationDTO(
@@ -159,7 +187,8 @@ class HeadingsFormatRule(BaseRule):
                 ).strip()
 
                 has_letters = any(c.isalpha() for c in title_part)
-                if text.isupper() or (has_letters and title_part.isupper()):
+                is_all_caps = text.isupper() or (has_letters and title_part.isupper())
+                if is_all_caps:
                     violations.append(
                         ViolationDTO(
                             rule_id=self.rule_id,
@@ -202,7 +231,54 @@ class HeadingsFormatRule(BaseRule):
                         )
                     )
 
-                # 3. No dot at the end
+                # 3. Level 2 must be left-aligned (unknown alignment is not judged)
+                if p.alignment is not None and p.alignment.upper() not in l2_allowed_alignments:
+                    violations.append(
+                        ViolationDTO(
+                            rule_id=self.rule_id,
+                            severity="ERROR",
+                            message=(
+                                f"Заголовок 2 уровня должен быть выровнен по левому краю. "
+                                f"Обнаружено выравнивание: {p.alignment}."
+                            ),
+                            location=LocationDTO(paragraph_index=i, snippet=snippet),
+                            actual_value=p.alignment,
+                            expected_value=" / ".join(l2_allowed_alignments),
+                        )
+                    )
+
+                # 4. No dot after the subsection number ("3.1 Название", not "3.1. Название")
+                number_match = L2_NUMBER_WITH_DOT_REGEX.match(text)
+                if number_match:
+                    number = number_match.group(1)
+                    violations.append(
+                        ViolationDTO(
+                            rule_id=self.rule_id,
+                            severity="ERROR",
+                            message="После порядкового номера заголовка 2 уровня точка не ставится.",
+                            location=LocationDTO(paragraph_index=i, snippet=snippet),
+                            actual_value=f"{number}.",
+                            expected_value=number,
+                        )
+                    )
+
+                # 5. No abbreviations (skipped for ALL CAPS titles: every word would match)
+                if not is_all_caps:
+                    abbreviations = ABBREVIATION_REGEX.findall(title_part)
+                    if abbreviations:
+                        found = ", ".join(dict.fromkeys(abbreviations))
+                        violations.append(
+                            ViolationDTO(
+                                rule_id=self.rule_id,
+                                severity=abbreviations_severity,
+                                message=f"В заголовках не допускаются аббревиатуры и сокращения: {found}.",
+                                location=LocationDTO(paragraph_index=i, snippet=snippet),
+                                actual_value=found,
+                                expected_value="Без аббревиатур",
+                            )
+                        )
+
+                # 6. No dot at the end
                 if text.endswith("."):
                     violations.append(
                         ViolationDTO(

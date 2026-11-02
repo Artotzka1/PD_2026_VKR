@@ -16,6 +16,12 @@ rules:
     expected_size_pt: 14.0
   HEADINGS_FORMAT:
     enabled: true
+    l1_max_indent_mm: 1.0
+    l2_expected_indent_mm: 12.5
+    l2_indent_tolerance_mm: 1.5
+    l1_expected_alignment: "CENTER"
+    l2_allowed_alignments: ["LEFT"]
+    abbreviations_severity: "WARNING"
   REQUIRED_SECTIONS:
     enabled: true
   CHAPTERS_COUNT:
