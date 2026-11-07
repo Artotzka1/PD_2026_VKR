@@ -5,9 +5,10 @@ from app.domain.dto.violation import LocationDTO, ViolationDTO
 from app.rule_engine.base import BaseRule
 from app.rule_engine.registry import register_rule
 
-FIGURE_CAPTION_REGEX = re.compile(r"^Рисунок\s+\d+", re.IGNORECASE)
-TABLE_CAPTION_REGEX = re.compile(r"^Таблица\s+\d+", re.IGNORECASE)
-LISTING_CAPTION_REGEX = re.compile(r"^Листинг\s+\d+", re.IGNORECASE)
+# Требуется тире после цифры — это отличает подпись от обычного текста
+FIGURE_CAPTION_REGEX = re.compile(r"^Рисунок\s+\d+(?:\.\d+)*\s*[—–-]", re.IGNORECASE)
+TABLE_CAPTION_REGEX = re.compile(r"^Таблица\s+\d+(?:\.\d+)*\s*[—–-]", re.IGNORECASE)
+LISTING_CAPTION_REGEX = re.compile(r"^Листинг\s+\d+(?:\.\d+)*\s*[—–-]", re.IGNORECASE)
 
 
 @register_rule("PARAGRAPH_INDENT")
@@ -15,13 +16,21 @@ class ParagraphIndentRule(BaseRule):
     """Validates that normal body paragraphs adhere to expected first-line indent."""
 
     def check(self, doc: DocumentDTO, params: dict) -> list[ViolationDTO]:
+        """Check all body paragraphs for correct first line indent in millimeters.
+
+        Args:
+            doc: Extracted document DTO.
+            params: Parameters including 'expected_mm' (default 12.5) and 'tolerance_mm' (default 1.0).
+
+        Returns:
+            List of detected ViolationDTO instances.
+        """
         expected_mm = float(params.get("expected_mm", 12.5))
         tolerance_mm = float(params.get("tolerance_mm", 1.0))
         violations: list[ViolationDTO] = []
 
         for i, p in enumerate(doc.paragraphs):
             text = p.text.strip()
-            
             # 1. Skip empty paragraphs and headings
             if not text or p.is_heading:
                 continue
@@ -32,10 +41,6 @@ class ParagraphIndentRule(BaseRule):
 
             # 3. Skip figure, table, and listing captions (they have their own rules)
             if FIGURE_CAPTION_REGEX.match(text) or TABLE_CAPTION_REGEX.match(text) or LISTING_CAPTION_REGEX.match(text):
-                continue
-            
-            # Also skip centered figure lines like "Рисунок 1" without dash
-            if p.alignment == "CENTER" and re.match(r"^Рисунок\s+\d+", text, re.IGNORECASE):
                 continue
 
             # 4. Skip list items (governed by LISTS_FORMAT rule)

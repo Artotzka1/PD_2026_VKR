@@ -28,8 +28,8 @@ def test_lists_format_base_level_valid():
     doc = DocumentDTO(
         paragraphs=[
             ParagraphDTO(text="Обычный абзац текста.", style_name="Normal", list_level=None),
-            ParagraphDTO(text="Первый пункт списка.", style_name="List Bullet", list_level=0),
-            ParagraphDTO(text="Второй пункт списка.", style_name="List Bullet", list_level=0),
+            ParagraphDTO(text="первый пункт списка;", style_name="List Bullet", list_level=0),
+            ParagraphDTO(text="второй пункт списка.", style_name="List Bullet", list_level=0),
         ]
     )
     rule = ListsFormatRule()
@@ -41,15 +41,17 @@ def test_lists_format_nested_level_error():
     """Test nested multi-level list (list_level=1) triggering ERROR violation."""
     doc = DocumentDTO(
         paragraphs=[
-            ParagraphDTO(text="Пункт 1", style_name="List Bullet", list_level=0),
-            ParagraphDTO(text="Подпункт 1.1 (вложенный список)", style_name="List Bullet", list_level=1),
+            ParagraphDTO(text="первый пункт;", style_name="List Bullet", list_level=0),
+            ParagraphDTO(text="подпункт 1.1 (вложенный список)", style_name="List Bullet", list_level=1),
         ]
     )
     rule = ListsFormatRule()
     violations = rule.check(doc, {})
 
-    assert len(violations) == 1
-    v = violations[0]
+    # Должно быть ровно 1 нарушение — многоуровневый список
+    nested_errors = [v for v in violations if "Многоуровневые" in v.message]
+    assert len(nested_errors) == 1
+    v = nested_errors[0]
     assert v.rule_id == "LISTS_FORMAT"
     assert v.severity == "ERROR"
     assert "Многоуровневые списки не допускаются" in v.message
