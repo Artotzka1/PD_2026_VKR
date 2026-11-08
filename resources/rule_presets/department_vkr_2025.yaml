@@ -16,6 +16,11 @@ rules:
     expected_size_pt: 14.0
   HEADINGS_FORMAT:
     enabled: true
+  SECTIONS_NEW_PAGE:
+    enabled: true
+  SUBSECTIONS_SPACING:
+    enabled: true
+    max_spacing_mm: 15.0
   REQUIRED_SECTIONS:
     enabled: true
   CHAPTERS_COUNT:
