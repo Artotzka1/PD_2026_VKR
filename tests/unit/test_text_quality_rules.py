@@ -58,6 +58,62 @@ def test_lists_format_nested_level_error():
     assert v.location.paragraph_index == 1
 
 
+def test_lists_format_lowercase_start():
+    """Test list item starting with uppercase triggers WARNING."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(text="Первый пункт;", style_name="List Bullet", list_level=0),
+            ParagraphDTO(text="второй пункт.", style_name="List Bullet", list_level=0),
+        ]
+    )
+    rule = ListsFormatRule()
+    violations = rule.check(doc, {})
+    uppercase_warnings = [v for v in violations if "строчной буквы" in v.message]
+    assert len(uppercase_warnings) == 1
+
+
+def test_lists_format_semicolon_end():
+    """Test list items ending with semicolon except last item."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(text="первый пункт;", style_name="List Bullet", list_level=0),
+            ParagraphDTO(text="второй пункт.", style_name="List Bullet", list_level=0),
+        ]
+    )
+    rule = ListsFormatRule()
+    violations = rule.check(doc, {})
+    punctuation_warnings = [v for v in violations if "точкой с запятой" in v.message or "точкой" in v.message]
+    assert len(punctuation_warnings) == 0
+
+
+def test_lists_format_missing_semicolon():
+    """Test list item without semicolon triggers WARNING."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(text="первый пункт", style_name="List Bullet", list_level=0),
+            ParagraphDTO(text="второй пункт.", style_name="List Bullet", list_level=0),
+        ]
+    )
+    rule = ListsFormatRule()
+    violations = rule.check(doc, {})
+    semicolon_warnings = [v for v in violations if "точкой с запятой" in v.message]
+    assert len(semicolon_warnings) == 1
+
+
+def test_lists_format_last_item_period():
+    """Test last list item without period triggers WARNING."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(text="первый пункт;", style_name="List Bullet", list_level=0),
+            ParagraphDTO(text="второй пункт", style_name="List Bullet", list_level=0),
+        ]
+    )
+    rule = ListsFormatRule()
+    violations = rule.check(doc, {})
+    period_warnings = [v for v in violations if "последний пункт" in v.message.lower() and "точкой" in v.message]
+    assert len(period_warnings) == 1
+
+
 # ==========================================
 # 2. Tests for Homoglyphs / Mixed Scripts (ANTI_PLAGIARISM_HOMOGLYPHS)
 # ==========================================

@@ -1,4 +1,4 @@
-"""Unit tests for objects validation rules (figures, tables, listings, appendices)."""
+"""Unit tests for objects validation rules (figures, tables, listings, appendices, illustrations)."""
 
 import pytest
 
@@ -7,6 +7,7 @@ from app.rule_engine.engine import RuleEngine
 from app.rule_engine.registry import RULE_REGISTRY
 from app.rule_engine.rules.objects.appendices import AppendicesRule
 from app.rule_engine.rules.objects.figures import FiguresRule
+from app.rule_engine.rules.objects.illustrations import IllustrationsQualityRule
 from app.rule_engine.rules.objects.listings import ListingsRule
 from app.rule_engine.rules.objects.tables import TablesRule
 
@@ -130,6 +131,54 @@ def test_tables_rule_valid():
             ParagraphDTO(text="Результаты сравнения приведены в таблице 1.", style_name="Normal"),
             ParagraphDTO(
                 text="Таблица 1 — Сравнительная характеристика алгоритмов",
+                style_name="Normal",
+                alignment="LEFT",
+                indent_mm=0.0,
+            ),
+        ]
+    )
+    rule = TablesRule()
+    violations = rule.check(doc, {})
+    assert len(violations) == 0
+
+
+def test_tables_rule_continuation_format():
+    """Test 'Продолжение таблицы X' is recognized and doesn't trigger violations."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(text="Данные в таблице 1.", style_name="Normal"),
+            ParagraphDTO(
+                text="Таблица 1 — Результаты экспериментов",
+                style_name="Normal",
+                alignment="LEFT",
+                indent_mm=0.0,
+            ),
+            ParagraphDTO(
+                text="Продолжение таблицы 1",
+                style_name="Normal",
+                alignment="LEFT",
+                indent_mm=0.0,
+            ),
+        ]
+    )
+    rule = TablesRule()
+    violations = rule.check(doc, {})
+    assert len(violations) == 0
+
+
+def test_tables_rule_continuation_with_reference():
+    """Test that continuation line doesn't require cross-reference."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(text="См. таблицу 2.", style_name="Normal"),
+            ParagraphDTO(
+                text="Таблица 2 — Параметры",
+                style_name="Normal",
+                alignment="LEFT",
+                indent_mm=0.0,
+            ),
+            ParagraphDTO(
+                text="Продолжение таблицы 2",
                 style_name="Normal",
                 alignment="LEFT",
                 indent_mm=0.0,
@@ -299,7 +348,64 @@ def test_appendices_rule_missing_title():
 
 
 # ==========================================
-# 5. Integration Test with RuleEngine
+# 5. Tests for IllustrationsQualityRule (ILLUSTRATIONS_QUALITY) — Rule 23
+# ==========================================
+
+
+def test_illustrations_quality_rule_registered():
+    """Verify that IllustrationsQualityRule is registered."""
+    assert "ILLUSTRATIONS_QUALITY" in RULE_REGISTRY
+    assert RULE_REGISTRY["ILLUSTRATIONS_QUALITY"] is IllustrationsQualityRule
+
+
+def test_illustrations_quality_no_images():
+    """Test document without images triggers WARNING."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(text="Обычный текст без изображений.", style_name="Normal"),
+        ]
+    )
+    rule = IllustrationsQualityRule()
+    violations = rule.check(doc, {})
+    assert len(violations) == 1
+    assert violations[0].severity == "WARNING"
+    assert "не обнаружено ни одной иллюстрации" in violations[0].message
+
+
+def test_illustrations_quality_with_caption_and_image():
+    """Test image with proper caption produces 0 violations."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(text="Схема на рисунке 1.", style_name="Normal"),
+            ParagraphDTO(
+                text="Рисунок 1 — Архитектура",
+                style_name="Normal",
+                alignment="CENTER",
+            ),
+            ParagraphDTO(text="", style_name="Normal", has_image=True),
+        ]
+    )
+    rule = IllustrationsQualityRule()
+    violations = rule.check(doc, {})
+    assert len(violations) == 0
+
+
+def test_illustrations_quality_image_without_caption():
+    """Test image without preceding caption triggers WARNING."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(text="Текст.", style_name="Normal"),
+            ParagraphDTO(text="", style_name="Normal", has_image=True),
+        ]
+    )
+    rule = IllustrationsQualityRule()
+    violations = rule.check(doc, {})
+    assert len(violations) == 1
+    assert "не имеет предшествующей подписи" in violations[0].message
+
+
+# ==========================================
+# 6. Integration Test with RuleEngine
 # ==========================================
 
 
@@ -310,6 +416,7 @@ def test_rule_engine_runs_objects_rules():
         "TABLES_FORMAT": {"enabled": True},
         "LISTINGS_FORMAT": {"enabled": True},
         "APPENDICES_FORMAT": {"enabled": True},
+        "ILLUSTRATIONS_QUALITY": {"enabled": True},
     }
     engine = RuleEngine(config)
 

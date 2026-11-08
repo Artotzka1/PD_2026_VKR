@@ -11,7 +11,11 @@ from app.rule_engine.engine import RuleEngine
 from app.rule_engine.registry import RULE_REGISTRY
 from app.rule_engine.rules.typography.fonts import MainTextFontRule
 from app.rule_engine.rules.typography.headings import HeadingsFormatRule
+from app.rule_engine.rules.typography.indents import ParagraphIndentRule
 from app.rule_engine.rules.typography.margins import MarginsRule
+from app.rule_engine.rules.typography.page_numbering import PageNumberingRule
+from app.rule_engine.rules.typography.sections_new_page import SectionsNewPageRule
+from app.rule_engine.rules.typography.subsections_spacing import SubsectionsSpacingRule
 
 
 # ==========================================
@@ -388,7 +392,359 @@ def test_headings_format_skips_non_headings():
 
 
 # ==========================================
-# 4. Extractor and RuleEngine Integration Tests
+# 4. Tests for ParagraphIndentRule (PARAGRAPH_INDENT) — Rule 25
+# ==========================================
+
+
+def test_paragraph_indent_rule_registered():
+    """Verify that ParagraphIndentRule is registered in RULE_REGISTRY."""
+    assert "PARAGRAPH_INDENT" in RULE_REGISTRY
+    assert RULE_REGISTRY["PARAGRAPH_INDENT"] is ParagraphIndentRule
+
+
+def test_paragraph_indent_rule_valid():
+    """Test paragraph with correct 12.5 mm indent."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(
+                text="Обычный абзац текста с правильным отступом.",
+                style_name="Normal",
+                indent_mm=12.5,
+            )
+        ]
+    )
+    rule = ParagraphIndentRule()
+    violations = rule.check(doc, {"expected_mm": 12.5, "tolerance_mm": 1.0})
+    assert len(violations) == 0
+
+
+def test_paragraph_indent_rule_invalid():
+    """Test paragraph with incorrect indent."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(
+                text="Абзац с неправильным отступом.",
+                style_name="Normal",
+                indent_mm=0.0,
+            )
+        ]
+    )
+    rule = ParagraphIndentRule()
+    violations = rule.check(doc, {"expected_mm": 12.5, "tolerance_mm": 1.0})
+    assert len(violations) == 1
+    assert violations[0].severity == "ERROR"
+    assert "12.5 мм" in violations[0].message
+
+
+def test_paragraph_indent_rule_skips_headings():
+    """Test that headings are skipped."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(
+                text="ЗАГОЛОВОК РАЗДЕЛА",
+                style_name="Heading 1",
+                is_heading=True,
+                indent_mm=0.0,
+            )
+        ]
+    )
+    rule = ParagraphIndentRule()
+    violations = rule.check(doc, {})
+    assert len(violations) == 0
+
+
+def test_paragraph_indent_rule_skips_captions():
+    """Test that figure and table captions are skipped."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(
+                text="Рисунок 1 — Схема",
+                style_name="Normal",
+                indent_mm=0.0,
+            ),
+            ParagraphDTO(
+                text="Таблица 1 — Данные",
+                style_name="Normal",
+                indent_mm=0.0,
+            ),
+        ]
+    )
+    rule = ParagraphIndentRule()
+    violations = rule.check(doc, {})
+    assert len(violations) == 0
+
+
+def test_paragraph_indent_rule_skips_listing_captions():
+    """Test that listing captions are skipped."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(
+                text="Листинг 1 — Пример кода",
+                style_name="Normal",
+                indent_mm=0.0,
+            ),
+        ]
+    )
+    rule = ParagraphIndentRule()
+    violations = rule.check(doc, {})
+    assert len(violations) == 0
+
+
+def test_paragraph_indent_rule_skips_lists():
+    """Test that list items are skipped."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(
+                text="пункт списка",
+                style_name="List Bullet",
+                indent_mm=0.0,
+                list_level=0,
+            ),
+        ]
+    )
+    rule = ParagraphIndentRule()
+    violations = rule.check(doc, {})
+    assert len(violations) == 0
+
+
+# ==========================================
+# 5. Tests for PageNumberingRule (PAGE_NUMBERING) — Rule 27
+# ==========================================
+
+
+def test_page_numbering_rule_registered():
+    """Verify that PageNumberingRule is registered."""
+    assert "PAGE_NUMBERING" in RULE_REGISTRY
+    assert RULE_REGISTRY["PAGE_NUMBERING"] is PageNumberingRule
+
+
+def test_page_numbering_rule_valid():
+    """Test document with valid page count."""
+    doc = DocumentDTO(total_pages=50)
+    rule = PageNumberingRule()
+    violations = rule.check(doc, {})
+    assert len(violations) == 0
+
+
+def test_page_numbering_rule_no_pages():
+    """Test document without page count triggers WARNING."""
+    doc = DocumentDTO(total_pages=None)
+    rule = PageNumberingRule()
+    violations = rule.check(doc, {})
+    assert len(violations) == 1
+    assert violations[0].severity == "WARNING"
+    assert "Не удалось определить количество страниц" in violations[0].message
+
+
+def test_page_numbering_rule_short_document():
+    """Test short document triggers INFO."""
+    doc = DocumentDTO(total_pages=5)
+    rule = PageNumberingRule()
+    violations = rule.check(doc, {})
+    assert len(violations) == 1
+    assert violations[0].severity == "INFO"
+    assert "всего 5 страниц" in violations[0].message
+
+
+# ==========================================
+# 6. Tests for SectionsNewPageRule (SECTIONS_NEW_PAGE) — Rule 29
+# ==========================================
+
+
+def test_sections_new_page_rule_registered():
+    """Verify that SectionsNewPageRule is registered."""
+    assert "SECTIONS_NEW_PAGE" in RULE_REGISTRY
+    assert RULE_REGISTRY["SECTIONS_NEW_PAGE"] is SectionsNewPageRule
+
+
+def test_sections_new_page_valid():
+    """Level 1 heading with page break before — no violations."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(
+                text="1 АРХИТЕКТУРА СИСТЕМЫ",
+                style_name="Heading 1",
+                is_heading=True,
+                page_break_before=True,
+            )
+        ]
+    )
+    rule = SectionsNewPageRule()
+    violations = rule.check(doc, {})
+    assert len(violations) == 0
+
+
+def test_sections_new_page_missing_break():
+    """Level 1 heading without page break — ERROR."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(
+                text="1 АРХИТЕКТУРА СИСТЕМЫ",
+                style_name="Heading 1",
+                is_heading=True,
+                page_break_before=False,
+            )
+        ]
+    )
+    rule = SectionsNewPageRule()
+    violations = rule.check(doc, {})
+    assert len(violations) == 1
+    assert violations[0].severity == "ERROR"
+    assert "новой страницы" in violations[0].message
+
+
+def test_sections_new_page_structural_section():
+    """Structural section 'ВВЕДЕНИЕ' without page break — ERROR."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(
+                text="ВВЕДЕНИЕ",
+                style_name="Normal",
+                is_heading=True,
+                page_break_before=False,
+            )
+        ]
+    )
+    rule = SectionsNewPageRule()
+    violations = rule.check(doc, {})
+    assert len(violations) == 1
+
+
+def test_sections_new_page_skips_level2():
+    """Level 2 heading without page break — no violation."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(
+                text="1.1 Обзор аналогов",
+                style_name="Heading 2",
+                is_heading=True,
+                page_break_before=False,
+            )
+        ]
+    )
+    rule = SectionsNewPageRule()
+    violations = rule.check(doc, {})
+    assert len(violations) == 0
+
+
+def test_sections_new_page_chapter_keyword():
+    """Test 'ГЛАВА 1' recognized as Level 1."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(
+                text="ГЛАВА 1 ТЕОРЕТИЧЕСКАЯ ЧАСТЬ",
+                style_name="Heading 1",
+                is_heading=True,
+                page_break_before=False,
+            )
+        ]
+    )
+    rule = SectionsNewPageRule()
+    violations = rule.check(doc, {})
+    assert len(violations) == 1
+
+
+# ==========================================
+# 7. Tests for SubsectionsSpacingRule (SUBSECTIONS_SPACING) — Rule 30
+# ==========================================
+
+
+def test_subsections_spacing_rule_registered():
+    """Verify that SubsectionsSpacingRule is registered."""
+    assert "SUBSECTIONS_SPACING" in RULE_REGISTRY
+    assert RULE_REGISTRY["SUBSECTIONS_SPACING"] is SubsectionsSpacingRule
+
+
+def test_subsections_spacing_valid():
+    """Heading with spacing after 10 mm — no violations (≤ 15 mm)."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(
+                text="1 АРХИТЕКТУРА СИСТЕМЫ",
+                style_name="Heading 1",
+                is_heading=True,
+                spacing_after_mm=10.0,
+            )
+        ]
+    )
+    rule = SubsectionsSpacingRule()
+    violations = rule.check(doc, {})
+    assert len(violations) == 0
+
+
+def test_subsections_spacing_boundary():
+    """Heading with spacing after exactly 15 mm — no violations."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(
+                text="1 АРХИТЕКТУРА СИСТЕМЫ",
+                style_name="Heading 1",
+                is_heading=True,
+                spacing_after_mm=15.0,
+            )
+        ]
+    )
+    rule = SubsectionsSpacingRule()
+    violations = rule.check(doc, {})
+    assert len(violations) == 0
+
+
+def test_subsections_spacing_exceeded():
+    """Heading with spacing after 20 mm — ERROR."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(
+                text="1 АРХИТЕКТУРА СИСТЕМЫ",
+                style_name="Heading 1",
+                is_heading=True,
+                spacing_after_mm=20.0,
+            )
+        ]
+    )
+    rule = SubsectionsSpacingRule()
+    violations = rule.check(doc, {})
+    assert len(violations) == 1
+    assert violations[0].severity == "ERROR"
+    assert "превышает" in violations[0].message
+    assert "20.0 мм" in violations[0].actual_value
+
+
+def test_subsections_spacing_custom_threshold():
+    """Custom max_spacing_mm parameter."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(
+                text="1 АРХИТЕКТУРА",
+                style_name="Heading 1",
+                is_heading=True,
+                spacing_after_mm=12.0,
+            )
+        ]
+    )
+    rule = SubsectionsSpacingRule()
+    violations = rule.check(doc, {"max_spacing_mm": 10.0})
+    assert len(violations) == 1
+
+
+def test_subsections_spacing_skips_normal_paragraphs():
+    """Normal paragraph with large spacing — no violation."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(
+                text="Обычный абзац.",
+                style_name="Normal",
+                is_heading=False,
+                spacing_after_mm=25.0,
+            )
+        ]
+    )
+    rule = SubsectionsSpacingRule()
+    violations = rule.check(doc, {})
+    assert len(violations) == 0
+
+
+# ==========================================
+# 8. Extractor and RuleEngine Integration Tests
 # ==========================================
 
 
