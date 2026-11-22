@@ -46,7 +46,7 @@ class ValidationPipeline:
             for rule_id in layout_rules
         ):
             doc_dto = add_docx_layout(doc_dto, file_path)
-        if originality_percent is not None and isinstance(profile_config.get("ORIGINALITY_PERCENT"), dict):
+        if isinstance(profile_config.get("ORIGINALITY_PERCENT"), dict):
             profile_config = {
                 **profile_config,
                 "ORIGINALITY_PERCENT": {

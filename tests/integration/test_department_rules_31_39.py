@@ -194,6 +194,31 @@ def test_missing_references_are_reported_without_guessing_provenance(check_docum
     ]
 
 
+@pytest.mark.parametrize("mention", [
+    "Приложение А содержит чертежи.",
+    "Литература по этой теме подробно описывает метод.",
+])
+def test_body_mentions_do_not_end_citation_checks(check_document, mention):
+    doc = Document()
+    doc.add_heading("ВВЕДЕНИЕ", level=1)
+    doc.add_paragraph(mention)
+    doc.add_paragraph("Автор пишет: «Это прямая цитата».")
+    doc.add_paragraph("ПРИЛОЖЕНИЕ А — Чертежи")
+    doc.add_paragraph("Автор пишет: «Текст внутри приложения».")
+    violations = check_document(doc, "AI_GENERATION_CHECK")
+    assert [v["location"]["paragraph_index"] for v in violations] == [2]
+
+
+def test_certificate_score_belongs_to_the_upload(tmp_path):
+    path = tmp_path / "thesis.docx"
+    Document().save(path)
+    profile = {"ORIGINALITY_PERCENT": {"enabled": True, "reported_percent": 99}}
+    pipeline = ValidationPipeline()
+    assert pipeline.process_file(str(path), profile, 79)[1:3] == (1, 0)
+    assert pipeline.process_file(str(path), profile)[1:3] == (0, 1)
+    assert profile["ORIGINALITY_PERCENT"]["reported_percent"] == 99
+
+
 def test_upload_forwards_originality_and_rejects_out_of_range(tmp_path, monkeypatch):
     mock_db = AsyncMock()
     mock_db.add = MagicMock()

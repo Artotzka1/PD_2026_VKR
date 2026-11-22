@@ -728,7 +728,7 @@ source .venv/bin/activate
 
 # 2. Установка зависимостей
 pip install --upgrade pip
-pip install -r requirements.txt
+pip install -e .
 
 # 3. Применение миграций БД
 alembic upgrade head

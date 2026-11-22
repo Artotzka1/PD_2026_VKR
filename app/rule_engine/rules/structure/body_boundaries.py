@@ -40,5 +40,15 @@ def appendix_headers(doc: DocumentDTO) -> Iterator[tuple[int, re.Match[str]]]:
         elif title == "введение":
             in_toc = False
         match = APPENDIX_HEADER.fullmatch(text)
-        if match and (not in_toc or paragraph.is_heading):
+        if not match or (in_toc and not paragraph.is_heading):
+            continue
+        tail = match.group(2)
+        title = tail.strip()
+        # An unstyled inline title starts with a separator or a title word.
+        # A lowercase continuation such as "Приложение А содержит ..." is prose.
+        separate_line = tail.lstrip(" \t").startswith(("\n", "\r"))
+        if (
+            paragraph.is_heading or not title or separate_line
+            or title.startswith((".", ":", "—", "–", "-", "«", '"', "(")) or title[0].isupper()
+        ):
             yield index, match

@@ -40,7 +40,7 @@ class AIGenerationCheckRule(BaseRule):
             if is_toc_entry(paragraph):
                 continue
             text = paragraph.text.strip()
-            if BIBLIOGRAPHY_HEADING_REGEX.match(text):
+            if BIBLIOGRAPHY_HEADING_REGEX.fullmatch(text.rstrip(".:").rstrip()):
                 break
             if paragraph.is_heading:
                 continue
