@@ -5,6 +5,7 @@ from app.adapters.extractors.docx.document_parser import DocxExtractor
 from app.api.schemas.report import LocationDTO as LocationSchema, ViolationSchema
 from app.domain.dto.violation import ViolationDTO
 from app.rule_engine import RuleEngine
+from app.services.docx_layout import add_docx_layout
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +20,7 @@ class ValidationPipeline:
         self,
         file_path: str,
         profile_config: dict[str, Any],
+        originality_percent: float | None = None,
     ) -> tuple[bool, int, int, list[dict[str, Any]], dict[str, int]]:
         """
         Executes end-to-end extraction and rule validation for a .docx document.
@@ -26,6 +28,7 @@ class ValidationPipeline:
         Args:
             file_path: Filesystem path to the .docx document.
             profile_config: Rule configurations dictionary.
+            originality_percent: Optional score entered from the originality certificate.
 
         Returns:
             tuple containing:
@@ -37,6 +40,20 @@ class ValidationPipeline:
         """
         # 1. Extract DTO
         doc_dto = self.extractor.extract(file_path)
+        layout_rules = ("HEADINGS_FORMAT", "HEADINGS_SPACING", "ORPHAN_LINES", "DOCUMENT_VOLUME")
+        if any(
+            isinstance(profile_config.get(rule_id), dict) and profile_config[rule_id].get("enabled", True)
+            for rule_id in layout_rules
+        ):
+            doc_dto = add_docx_layout(doc_dto, file_path)
+        if originality_percent is not None and isinstance(profile_config.get("ORIGINALITY_PERCENT"), dict):
+            profile_config = {
+                **profile_config,
+                "ORIGINALITY_PERCENT": {
+                    **profile_config["ORIGINALITY_PERCENT"],
+                    "reported_percent": originality_percent,
+                },
+            }
 
         # 2. Instantiate engine
         engine = RuleEngine(profile_config)

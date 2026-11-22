@@ -14,6 +14,7 @@ rules:
     enabled: true
     expected_font_name: "Times New Roman"
     expected_size_pt: 14.0
+    technical_assignment_size_pt: 12.0
   HEADINGS_FORMAT:
     enabled: true
     l1_max_indent_mm: 1.0
@@ -37,6 +38,7 @@ rules:
     enabled: true
   APPENDICES_FORMAT:
     enabled: true
+    check_technical_assignment: true
   SOURCES_COUNT:
     enabled: true
     min_count: 50
@@ -49,4 +51,18 @@ rules:
   ANTI_PLAGIARISM_HOMOGLYPHS:
     enabled: true
   FORBIDDEN_ANGLICISMS:
+    enabled: true
+  HEADINGS_SPACING:
+    enabled: true
+    max_gap_mm: 15
+  ORPHAN_LINES:
+    enabled: true
+  DOCUMENT_VOLUME:
+    enabled: true
+    min_pages: 70
+    max_pages: 80
+  ORIGINALITY_PERCENT:
+    enabled: true
+    min_percent: 80
+  AI_GENERATION_CHECK:
     enabled: true

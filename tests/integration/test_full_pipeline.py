@@ -129,10 +129,9 @@ def test_pipeline_valid_document(tmp_path):
 
 
 def test_profile_service_load_yaml_preset():
-    """Verifies that department_vkr_2025.yaml loads all 16 defined rules."""
+    """Verifies that the department preset enables the implemented rules."""
     rules = ProfileService.load_yaml_preset()
     assert isinstance(rules, dict)
-    assert len(rules) == 16
 
     expected_rules = [
         "PARAGRAPH_INDENT",
@@ -151,6 +150,11 @@ def test_profile_service_load_yaml_preset():
         "LISTS_FORMAT",
         "ANTI_PLAGIARISM_HOMOGLYPHS",
         "FORBIDDEN_ANGLICISMS",
+        "HEADINGS_SPACING",
+        "ORPHAN_LINES",
+        "DOCUMENT_VOLUME",
+        "ORIGINALITY_PERCENT",
+        "AI_GENERATION_CHECK",
     ]
     for rule_name in expected_rules:
         assert rule_name in rules

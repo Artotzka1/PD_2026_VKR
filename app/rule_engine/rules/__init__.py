@@ -10,28 +10,36 @@ from app.rule_engine.rules.objects.figures import FiguresRule
 from app.rule_engine.rules.objects.listings import ListingsRule
 from app.rule_engine.rules.objects.tables import TablesRule
 from app.rule_engine.rules.structure.chapters import ChaptersCountRule
+from app.rule_engine.rules.structure.document_volume import DocumentVolumeRule
+from app.rule_engine.rules.structure.originality import OriginalityPercentRule
 from app.rule_engine.rules.structure.required_sections import RequiredSectionsRule
 from app.rule_engine.rules.structure.toc_matching import TocMatchingRule
+from app.rule_engine.rules.text_quality.ai_generation import AIGenerationCheckRule
 from app.rule_engine.rules.text_quality.anglicisms import AnglicismsRule
 from app.rule_engine.rules.text_quality.homoglyphs import HomoglyphsRule
 from app.rule_engine.rules.text_quality.lists import ListsFormatRule
 from app.rule_engine.rules.typography.fonts import MainTextFontRule
-from app.rule_engine.rules.typography.headings import HeadingsFormatRule
+from app.rule_engine.rules.typography.headings import HeadingsFormatRule, HeadingsSpacingRule, OrphanLinesRule
 from app.rule_engine.rules.typography.indents import ParagraphIndentRule
 from app.rule_engine.rules.typography.margins import MarginsRule
 
 __all__ = [
+    "AIGenerationCheckRule",
     "AnglicismsRule",
     "AppendicesRule",
     "ChaptersCountRule",
     "CrossReferencesRule",
+    "DocumentVolumeRule",
     "FiguresRule",
     "HeadingsFormatRule",
+    "HeadingsSpacingRule",
     "HomoglyphsRule",
     "ListingsRule",
     "ListsFormatRule",
     "MainTextFontRule",
     "MarginsRule",
+    "OriginalityPercentRule",
+    "OrphanLinesRule",
     "ParagraphIndentRule",
     "RequiredSectionsRule",
     "SourcesCountRule",

@@ -27,6 +27,7 @@ async def create_job(
     file: UploadFile = File(...),
     profile_id: Optional[int] = Form(None),
     db: AsyncSession = Depends(get_db),
+    originality_percent: Optional[float] = Form(None, ge=0, le=100),
 ) -> JobCreateResponse:
     # 1. Ensure storage directory exists and save uploaded file with unique name
     os.makedirs(settings.TEMP_STORAGE_PATH, exist_ok=True)
@@ -53,7 +54,10 @@ async def create_job(
     await db.refresh(new_job)
 
     # 4. Enqueue background Celery task
-    validate_vkr.delay(str(new_job.id), file_path, profile_id)
+    if originality_percent is None:
+        validate_vkr.delay(str(new_job.id), file_path, profile_id)
+    else:
+        validate_vkr.delay(str(new_job.id), file_path, profile_id, originality_percent)
 
     # 5. Return creation response
     return JobCreateResponse(

@@ -49,7 +49,9 @@ async def _async_fail_job(job_id: str, error_message: str) -> None:
         logger.exception(f"Error setting job {job_id} to FAILED: {e}")
 
 
-async def _async_process_job(job_id: str, file_path: str, profile_id: int | None = None) -> None:
+async def _async_process_job(
+    job_id: str, file_path: str, profile_id: int | None = None, originality_percent: float | None = None,
+) -> None:
     """Executes the validation workflow inside an async database session."""
     job_uuid = uuid.UUID(job_id)
 
@@ -77,6 +79,7 @@ async def _async_process_job(job_id: str, file_path: str, profile_id: int | None
         is_valid, total_errors, total_warnings, violations_json, stats = pipeline.process_file(
             file_path=file_path,
             profile_config=profile_config,
+            originality_percent=originality_percent,
         )
 
         # 4. Create or update Report record with payload containing violations and document stats
@@ -112,7 +115,9 @@ async def _async_process_job(job_id: str, file_path: str, profile_id: int | None
 
 
 @celery_app.task(name="validate_vkr")
-def validate_vkr(job_id: str, file_path: str, profile_id: int | None = None) -> dict:
+def validate_vkr(
+    job_id: str, file_path: str, profile_id: int | None = None, originality_percent: float | None = None,
+) -> dict:
     """
     Celery task orchestrating end-to-end VKR validation pipeline.
 
@@ -120,13 +125,14 @@ def validate_vkr(job_id: str, file_path: str, profile_id: int | None = None) -> 
         job_id: String UUID of the verification job.
         file_path: Filesystem path to the stored .docx document.
         profile_id: Optional ID of the rule profile to apply.
+        originality_percent: Optional originality score from the certificate.
 
     Returns:
         dict: Task summary with job_id and status.
     """
     logger.info(f"Celery task validate_vkr started for job {job_id}, file: {file_path}")
     try:
-        asyncio.run(_async_process_job(job_id, file_path, profile_id))
+        asyncio.run(_async_process_job(job_id, file_path, profile_id, originality_percent))
         logger.info(f"Validation successfully completed for job {job_id}")
         return {"job_id": job_id, "status": "COMPLETED"}
     except Exception as exc:
