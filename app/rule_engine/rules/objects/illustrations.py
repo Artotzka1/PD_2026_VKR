@@ -14,10 +14,10 @@ class IllustrationsQualityRule(BaseRule):
 
     def check(self, doc: DocumentDTO, params: dict) -> list[ViolationDTO]:
         violations: list[ViolationDTO] = []
-        
+
         # 1. Check if document has any images at all
         total_images = sum(1 for p in doc.paragraphs if getattr(p, "has_image", False))
-        
+
         if total_images == 0:
             violations.append(
                 ViolationDTO(
@@ -30,7 +30,7 @@ class IllustrationsQualityRule(BaseRule):
                     expected_value="Наличие иллюстраций",
                 )
             )
-        
+
         # 2. Check for images without preceding figure captions
         for i, p in enumerate(doc.paragraphs):
             if getattr(p, "has_image", False):
@@ -42,7 +42,7 @@ class IllustrationsQualityRule(BaseRule):
                         if FIGURE_CAPTION_REGEX.match(prev_p.text.strip()):
                             has_caption = True
                         break
-                
+
                 if not has_caption:
                     violations.append(
                         ViolationDTO(
@@ -54,5 +54,5 @@ class IllustrationsQualityRule(BaseRule):
                             expected_value="Подпись 'Рисунок X — Название'",
                         )
                     )
-        
+
         return violations

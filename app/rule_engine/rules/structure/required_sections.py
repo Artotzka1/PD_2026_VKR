@@ -6,11 +6,12 @@ from app.domain.dto.document import DocumentDTO
 from app.domain.dto.violation import LocationDTO, ViolationDTO
 from app.rule_engine.base import BaseRule
 from app.rule_engine.registry import register_rule
+from app.rule_engine.rules.structure.body_boundaries import is_toc_entry
 
 DEFAULT_REQUIRED_SECTIONS: list[tuple[str, str]] = [
-    ("АННОТАЦИЯ", r"^\s*(?:аннотация\s*$|аннотация\s*[:—–-]|АННОТАЦИЯ\b)"),
-    ("ВВЕДЕНИЕ", r"^\s*(?:введение\s*$|введение\s*[:—–-]|ВВЕДЕНИЕ\b)"),
-    ("ЗАКЛЮЧЕНИЕ", r"^\s*(?:заключение\s*$|заключение\s*[:—–-]|ЗАКЛЮЧЕНИЕ\b)"),
+    ("АННОТАЦИЯ", r"^\s*аннотация\s*[:.]?\s*$"),
+    ("ВВЕДЕНИЕ", r"^\s*введение\s*[:.]?\s*$"),
+    ("ЗАКЛЮЧЕНИЕ", r"^\s*заключение\s*[:.]?\s*$"),
     (
         "СПИСОК ИСТОЧНИКОВ",
         r"^\s*(?:список\s+(?:использованн(?:ых|ой)|используем(?:ой|ых)|основной)?\s*(?:источников(?:\s+и\s+литературы)?|литературы(?:\s+и\s+источников)?)|список\s+(?:источников|литературы)|библиографический\s+список|библиография|литература)\b",
@@ -39,7 +40,7 @@ class RequiredSectionsRule(BaseRule):
 
         for i, p in enumerate(doc.paragraphs):
             text = p.text.strip()
-            if not text:
+            if not text or is_toc_entry(p):
                 continue
 
             # Skip numbered subchapters like "1.1 Введение в технологии" or "2.3 Введение"

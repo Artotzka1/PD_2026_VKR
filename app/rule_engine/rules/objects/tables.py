@@ -8,7 +8,10 @@ from app.rule_engine.base import BaseRule
 from app.rule_engine.registry import register_rule
 
 TABLE_CAPTION_REGEX = re.compile(r"^Таблица\s+(\d+(?:\.\d+)*)\s*[—–-]\s*(.+)$", re.IGNORECASE)
-TABLE_CONTINUATION_REGEX = re.compile(r"^Продолжение\s+таблицы?\s+\d+(?:\.\d+)*\s*$", re.IGNORECASE)
+TABLE_CONTINUATION_REGEX = re.compile(
+    r"^(?:Продолжение|Окончание)\s+таблицы\s+(\d+(?:\.\d+)*)\s*$",
+    re.IGNORECASE,
+)
 
 
 @register_rule("TABLES_FORMAT")
@@ -28,6 +31,7 @@ class TablesRule(BaseRule):
         violations: list[ViolationDTO] = []
         tables: list[tuple[int, str, ParagraphDTO]] = []
         caption_indices: set[int] = set()
+        previous_table_number = None
 
         # 1. Identify all table captions and continuations
         for i, p in enumerate(doc.paragraphs):
@@ -38,13 +42,26 @@ class TablesRule(BaseRule):
             match = TABLE_CAPTION_REGEX.match(text)
             if match:
                 tbl_num = match.group(1)
+                previous_table_number = tbl_num
                 tables.append((i, tbl_num, p))
                 caption_indices.add(i)
                 continue
 
             # A continuation label is not a reference to the table.
-            if TABLE_CONTINUATION_REGEX.match(text):
+            continuation = TABLE_CONTINUATION_REGEX.fullmatch(text)
+            if continuation:
                 caption_indices.add(i)
+                if not params.get("check_continuation_labels", True):
+                    continue
+                number = continuation.group(1)
+                if number != previous_table_number or p.alignment not in ("LEFT", None) or abs(p.indent_mm) >= 1:
+                    violations.append(ViolationDTO(
+                        self.rule_id,
+                        "Подпись продолжения или окончания должна совпадать с номером таблицы и стоять слева без отступа.",
+                        LocationDTO(paragraph_index=i, snippet=text[:60]),
+                        severity="ERROR", actual_value=text,
+                        expected_value=f"Номер текущей таблицы: {previous_table_number or 'не найден'}",
+                    ))
 
         # 2. Check alignment, indent, and dot for MAIN captions only
         for p_idx, tbl_num, p in tables:

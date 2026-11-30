@@ -297,6 +297,19 @@ class StyleHierarchyResolver:
 
         return None
 
+    def get_run_font_name(self, run: Any, paragraph: Any) -> str | None:
+        if run.font.name is not None:
+            return run.font.name
+        for start in (run.style, paragraph.style):
+            style = start
+            visited: set[str] = set()
+            while style is not None and style.style_id not in visited:
+                visited.add(style.style_id)
+                if style.font.name is not None:
+                    return style.font.name
+                style = style.base_style
+        return self._doc_default_font_name
+
     def _resolve_style_font_size(self, paragraph: Any) -> float | None:
         curr_style = getattr(paragraph, "style", None)
         visited: set[int] = set()
@@ -367,7 +380,7 @@ class StyleHierarchyResolver:
         if style_key:
             if style_key in self._page_break_cache:
                 return self._page_break_cache[style_key]
-            
+
             result = self._resolve_style_page_break(paragraph)
             self._page_break_cache[style_key] = result
             return result
@@ -421,7 +434,7 @@ class StyleHierarchyResolver:
                 cached = self._spacing_after_cache[style_key]
                 if cached is not None:
                     return cached
-            
+
             result = self._resolve_style_spacing_after(paragraph)
             self._spacing_after_cache[style_key] = result
             if result is not None:

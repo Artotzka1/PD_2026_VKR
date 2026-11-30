@@ -45,29 +45,40 @@ class AnglicismsRule(BaseRule):
             List of detected ViolationDTO instances (empty if compliant).
         """
         dictionary = params.get("anglicisms", self.anglicisms)
+        terms = {word.casefold(): suggestion for word, suggestion in dictionary.items()}
+        for word, forms in params.get("word_forms", {}).items():
+            suggestion = terms.get(word.casefold())
+            if suggestion is not None:
+                terms.update((form.casefold(), suggestion) for form in forms)
+        for word in params.get("allowed_terms", []):
+            terms.pop(word.casefold(), None)
+        if not terms:
+            return []
+        alternatives = "|".join(re.escape(word) for word in sorted(terms, key=len, reverse=True))
+        pattern = re.compile(rf"\b(?:{alternatives})\b", re.IGNORECASE)
         violations: list[ViolationDTO] = []
 
-        for i, p in enumerate(doc.paragraphs):
-            text = p.text
-            if not text.strip():
-                continue
+        def scan(text: str, *, paragraph_index: int | None = None, item_title: str | None = None) -> None:
+            for match in pattern.finditer(text):
+                found_word = match.group()
+                suggestion = terms[found_word.casefold()]
+                violations.append(ViolationDTO(
+                    self.rule_id,
+                    f"Найден недопустимый англицизм '{found_word}'. Рекомендуется заменить на: '{suggestion}'",
+                    LocationDTO(
+                        paragraph_index=paragraph_index,
+                        item_title=item_title,
+                        snippet=text[max(0, match.start() - 20):match.end() + 30],
+                    ),
+                    severity="ERROR", actual_value=found_word, expected_value=suggestion,
+                ))
 
-            for key, suggestion in dictionary.items():
-                pattern = rf"\b{re.escape(key)}\b"
-                for match in re.finditer(pattern, text, re.IGNORECASE):
-                    found_word = match.group(0)
-                    violations.append(
-                        ViolationDTO(
-                            rule_id=self.rule_id,
-                            severity="ERROR",
-                            message=f"Найден недопустимый англицизм '{found_word}'. Рекомендуется заменить на: '{suggestion}'",
-                            location=LocationDTO(
-                                paragraph_index=i,
-                                snippet=p.text[:60],
-                            ),
-                            actual_value=found_word,
-                            expected_value=suggestion,
-                        )
-                    )
+        for index, paragraph in enumerate(doc.paragraphs):
+            scan(paragraph.text, paragraph_index=index)
+        if params.get("check_tables", True):
+            for table_index, table in enumerate(doc.tables, start=1):
+                for row_index, row in enumerate(table.text_content, start=1):
+                    for cell_index, cell in enumerate(row, start=1):
+                        scan(cell, item_title=f"Таблица {table_index}, строка {row_index}, ячейка {cell_index}")
 
         return violations

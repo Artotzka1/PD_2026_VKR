@@ -8,15 +8,15 @@ from app.rule_engine.registry import register_rule
 @register_rule("PAGE_NUMBERING")
 class PageNumberingRule(BaseRule):
     """Validates that document has page numbering information available.
-    
-    Note: Full format checking (Arabic numerals, bottom center, no number on title page) 
-    requires PDF analysis. This rule performs basic validation of page count availability 
+
+    Note: Full format checking (Arabic numerals, bottom center, no number on title page)
+    requires PDF analysis. This rule performs basic validation of page count availability
     (Graceful Degradation).
     """
 
     def check(self, doc: DocumentDTO, params: dict) -> list[ViolationDTO]:
         violations: list[ViolationDTO] = []
-        
+
         if doc.total_pages is None or doc.total_pages == 0:
             violations.append(
                 ViolationDTO(
@@ -42,5 +42,5 @@ class PageNumberingRule(BaseRule):
                     expected_value="Нумерация согласно ГОСТ 7.32",
                 )
             )
-        
+
         return violations

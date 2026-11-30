@@ -3,7 +3,7 @@
 import logging
 
 from app.domain.dto.document import DocumentDTO
-from app.domain.dto.violation import ViolationDTO
+from app.domain.dto.violation import LocationDTO, ViolationDTO
 from app.rule_engine.registry import RULE_REGISTRY
 
 logger = logging.getLogger(__name__)
@@ -28,7 +28,7 @@ class RuleEngine:
         """
         self.profile_config: dict = profile_config if profile_config is not None else {}
 
-    def run(self, doc: DocumentDTO) -> list[ViolationDTO]:
+    def run(self, doc: DocumentDTO, *, report_failed_rules: bool = False) -> list[ViolationDTO]:
         """Run all enabled and registered validation rules against the given document.
 
         Args:
@@ -60,5 +60,12 @@ class RuleEngine:
                     all_violations.extend(violations)
             except Exception:
                 logger.exception("Unexpected error while executing rule '%s'", rule_id)
+                if report_failed_rules:
+                    all_violations.append(ViolationDTO(
+                        rule_id="RULE_EXECUTION",
+                        severity="ERROR",
+                        message=f"Не удалось выполнить правило {rule_id}. Результат проверки неполный.",
+                        location=LocationDTO(item_title=rule_id),
+                    ))
 
         return all_violations

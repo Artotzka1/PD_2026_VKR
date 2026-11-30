@@ -36,6 +36,12 @@ class DocumentStatsSchema(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class AppliedProfileSchema(BaseModel):
+    profile_id: int | None = None
+    preset: str | None = None
+    rules: dict[str, dict[str, Any]]
+
+
 class ReportResponse(BaseModel):
     """Complete validation report returned to client."""
 
@@ -47,5 +53,6 @@ class ReportResponse(BaseModel):
     total_warnings: int = Field(0, description="Количество предупреждений")
     stats: Optional[DocumentStatsSchema] = Field(None, description="Статистика документа")
     violations: List[ViolationSchema] = Field(default_factory=list, description="Список нарушений")
+    profile: AppliedProfileSchema | None = None
 
     model_config = ConfigDict(from_attributes=True)

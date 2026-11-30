@@ -32,6 +32,8 @@ rules:
     min_chapters: 3
   TOC_MATCHING:
     enabled: true
+    require_introduction_entry: true
+    forbidden_titles: ["Титульный лист", "Задание", "Аннотация", "Содержание", "Оглавление"]
   FIGURES_FORMAT:
     enabled: true
   TABLES_FORMAT:
@@ -56,6 +58,10 @@ rules:
     enabled: true
   FORBIDDEN_ANGLICISMS:
     enabled: true
+    check_tables: true
+    allowed_terms: []
+    word_forms:
+      бэкенд: [бэкенда, бэкенду, бэкендом, бэкенде, бэкенды, бэкендов, бэкендам, бэкендами, бэкендах]
   HEADINGS_SPACING:
     enabled: true
     max_gap_mm: 15

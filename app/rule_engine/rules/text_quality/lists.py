@@ -30,7 +30,7 @@ class ListsFormatRule(BaseRule):
                         expected_value="Уровень списка <= 0",
                     )
                 )
-            
+
             # Collect single-level list items for punctuation/case checks
             if p.list_level is not None and p.list_level == 0 and p.text.strip():
                 list_items.append((i, p.text.strip()))
@@ -39,7 +39,7 @@ class ListsFormatRule(BaseRule):
         for idx, (i, text) in enumerate(list_items):
             # Remove leading numbers, bullets, dashes to check the first actual letter
             clean_text = re.sub(r"^[\d\.\)\-\•\*\s]+", "", text).strip()
-            
+
             if clean_text and clean_text[0].isupper():
                 violations.append(
                     ViolationDTO(
@@ -51,12 +51,12 @@ class ListsFormatRule(BaseRule):
                         expected_value="Строчная буква",
                     )
                 )
-            
+
             # Check if item ends with semicolon (except last item)
             if text.rstrip():
                 last_char = text.rstrip()[-1]
                 is_last_item = (idx == len(list_items) - 1)
-                
+
                 if is_last_item:
                     if last_char != ".":
                         violations.append(

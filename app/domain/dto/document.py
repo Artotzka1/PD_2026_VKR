@@ -8,6 +8,7 @@ class RunDTO:
     is_bold: bool = False
     is_italic: bool = False
     font_size_pt: float | None = None
+    font_name: str | None = None
 
 
 @dataclass
@@ -35,6 +36,14 @@ class TableDTO:
 
 
 @dataclass
+class SectionMarginsDTO:
+    left_mm: float | None
+    right_mm: float | None
+    top_mm: float | None
+    bottom_mm: float | None
+
+
+@dataclass
 class DocumentDTO:
     """Represents the complete in-memory snapshot of an extracted document."""
     paragraphs: list[ParagraphDTO] = field(default_factory=list)
@@ -45,3 +54,4 @@ class DocumentDTO:
     margin_right_mm: float | None = None
     margin_top_mm: float | None = None
     margin_bottom_mm: float | None = None
+    section_margins: list[SectionMarginsDTO] = field(default_factory=list)

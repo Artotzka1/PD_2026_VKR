@@ -238,10 +238,27 @@ def test_upload_forwards_originality_and_rejects_out_of_range(tmp_path, monkeypa
         )
         assert response.status_code == 201
         assert enqueue.call_args.args[0] == response.json()["job_id"]
-        assert enqueue.call_args.args[-2:] == (None, 83.5)
+        assert enqueue.call_args.args[2:4] == (None, 83.5)
+        assert enqueue.call_args.args[4]["ORIGINALITY_PERCENT"]["min_percent"] == 80
         enqueue.reset_mock()
         response = client.post(
             "/api/v1/jobs/", data={"originality_percent": "110"},
+            files={"file": ("work.docx", b"test document")},
+        )
+        assert response.status_code == 422
+        enqueue.assert_not_called()
+
+        response = client.post(
+            "/api/v1/jobs/", data={"preset": "gost_7_32_2017"},
+            files={"file": ("work.docx", b"test document")},
+        )
+        assert response.status_code == 201
+        assert enqueue.call_args.args[4]["MAIN_TEXT_FONT"]["minimum_size_pt"] == 12.0
+        assert enqueue.call_args.args[5] == "gost_7_32_2017"
+
+        enqueue.reset_mock()
+        response = client.post(
+            "/api/v1/jobs/", data={"profile_id": "1", "preset": "gost_7_32_2017"},
             files={"file": ("work.docx", b"test document")},
         )
         assert response.status_code == 422

@@ -7,7 +7,7 @@ from app.domain.dto.document import DocumentDTO, ParagraphDTO
 from app.rule_engine.utils import normalize_whitespace
 
 APPENDIX_HEADER = re.compile(r"^приложение\s+([а-яёa-z])\b([\s\S]*)$", re.IGNORECASE)
-TOC_PAGE = re.compile(r"(?:\t|\.{2,})\s*\d+\s*$")
+TOC_PAGE = re.compile(r"(?:\t|\.{2,}|…)\s*\d+\s*$")
 
 
 def is_toc_entry(paragraph: ParagraphDTO) -> bool:

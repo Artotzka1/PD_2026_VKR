@@ -252,6 +252,16 @@ def test_tables_rule_continuation_with_reference():
     assert len(violations) == 0
 
 
+def test_table_end_label_is_not_a_reference_and_must_match_caption():
+    doc = DocumentDTO(paragraphs=[
+        ParagraphDTO(text="Таблица 1 — Показатели", style_name="Normal"),
+        ParagraphDTO(text="Окончание таблицы 2", style_name="Normal"),
+    ])
+    violations = TablesRule().check(doc, {})
+    assert any(item.location.paragraph_index == 1 for item in violations)
+    assert any("Отсутствует ссылка на таблицу 1" in item.message for item in violations)
+
+
 def test_tables_rule_missing_reference():
     """Test table caption without any cross-reference in the body text."""
     doc = DocumentDTO(

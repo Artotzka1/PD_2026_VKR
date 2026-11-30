@@ -1,9 +1,29 @@
+import re
+
 from docx import Document
-from docx.shared import Mm
+from docx.oxml.ns import qn
+from docx.text.paragraph import Paragraph
 
 from app.adapters.extractors.docx.app_props import extract_page_count
-from app.adapters.extractors.docx.styles_xml import StyleHierarchyResolver
-from app.domain.dto.document import DocumentDTO, ParagraphDTO, RunDTO, TableDTO
+from app.adapters.extractors.docx.styles_xml import StyleHierarchyResolver, safe_xpath
+from app.domain.dto.document import DocumentDTO, ParagraphDTO, RunDTO, SectionMarginsDTO, TableDTO
+
+
+def iter_body_blocks(document):
+    """Expose paragraphs from Word's generated TOC alongside ordinary body blocks."""
+    for block in document.element.body:
+        if block.tag == qn("w:sdt"):
+            gallery = safe_xpath(block, "./w:sdtPr//w:docPartGallery/@w:val")
+            styles = safe_xpath(block, "./w:sdtContent/w:p/w:pPr/w:pStyle/@w:val")
+            fields = safe_xpath(block, "./w:sdtContent//w:instrText/text()")
+            if (
+                any(name.casefold() in {"table of contents", "оглавление", "содержание"} for name in gallery)
+                or any(re.fullmatch(r"(?:toc|оглавление|содержание)\s*\d+", name, re.IGNORECASE) for name in styles)
+                or any(re.match(r"\s*TOC\b", field) for field in fields)
+            ):
+                yield from safe_xpath(block, "./w:sdtContent/w:p")
+                continue
+        yield block
 
 
 class DocxExtractor:
@@ -24,7 +44,10 @@ class DocxExtractor:
         tables_dto: list[TableDTO] = []
 
         # 5. Iterate over paragraphs
-        for p in doc.paragraphs:
+        for block in iter_body_blocks(doc):
+            if block.tag != qn("w:p"):
+                continue
+            p = Paragraph(block, doc._body)
             text = p.text
             style_name = p.style.name if (p.style and hasattr(p.style, "name") and p.style.name) else "Normal"
 
@@ -46,6 +69,7 @@ class DocxExtractor:
                         is_bold=is_bold,
                         is_italic=is_italic,
                         font_size_pt=font_size_pt,
+                        font_name=resolver.get_run_font_name(run, p),
                     )
                 )
 
@@ -92,34 +116,13 @@ class DocxExtractor:
                 )
             )
 
-        # 7. Extract section margins
-        margin_left_mm: float | None = None
-        margin_right_mm: float | None = None
-        margin_top_mm: float | None = None
-        margin_bottom_mm: float | None = None
-
-        if doc.sections:
-            section = doc.sections[0]
-            if section.left_margin is not None:
-                try:
-                    margin_left_mm = float(section.left_margin.mm)
-                except Exception:
-                    margin_left_mm = None
-            if section.right_margin is not None:
-                try:
-                    margin_right_mm = float(section.right_margin.mm)
-                except Exception:
-                    margin_right_mm = None
-            if section.top_margin is not None:
-                try:
-                    margin_top_mm = float(section.top_margin.mm)
-                except Exception:
-                    margin_top_mm = None
-            if section.bottom_margin is not None:
-                try:
-                    margin_bottom_mm = float(section.bottom_margin.mm)
-                except Exception:
-                    margin_bottom_mm = None
+        section_margins = []
+        for section in doc.sections:
+            section_margins.append(SectionMarginsDTO(*(
+                float(margin.mm) if margin is not None else None
+                for margin in (section.left_margin, section.right_margin, section.top_margin, section.bottom_margin)
+            )))
+        first_section = section_margins[0] if section_margins else SectionMarginsDTO(None, None, None, None)
 
         # 8. Return populated DocumentDTO
         return DocumentDTO(
@@ -127,8 +130,9 @@ class DocxExtractor:
             tables=tables_dto,
             total_pages=pages,
             words_count=words,
-            margin_left_mm=margin_left_mm,
-            margin_right_mm=margin_right_mm,
-            margin_top_mm=margin_top_mm,
-            margin_bottom_mm=margin_bottom_mm,
+            margin_left_mm=first_section.left_mm,
+            margin_right_mm=first_section.right_mm,
+            margin_top_mm=first_section.top_mm,
+            margin_bottom_mm=first_section.bottom_mm,
+            section_margins=section_margins,
         )

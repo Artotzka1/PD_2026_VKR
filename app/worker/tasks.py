@@ -51,6 +51,7 @@ async def _async_fail_job(job_id: str, error_message: str) -> None:
 
 async def _async_process_job(
     job_id: str, file_path: str, profile_id: int | None = None, originality_percent: float | None = None,
+    profile_config: dict | None = None, preset: str | None = None,
 ) -> None:
     """Executes the validation workflow inside an async database session."""
     job_uuid = uuid.UUID(job_id)
@@ -69,10 +70,12 @@ async def _async_process_job(
         logger.info(f"Job {job_id} set to PROCESSING")
 
         # 2. Retrieve active profile configuration
-        profile_config = await ProfileService.get_active_profile_config(
-            session=session,
-            profile_id=effective_profile_id,
-        )
+        if profile_config is None:
+            profile_config = await ProfileService.get_active_profile_config(
+                session=session,
+                profile_id=effective_profile_id,
+                preset=preset,
+            )
 
         # 3. Execute validation pipeline
         pipeline = ValidationPipeline()
@@ -86,6 +89,11 @@ async def _async_process_job(
         violations_payload = {
             "items": violations_json,
             "stats": stats,
+            "profile": {
+                "profile_id": effective_profile_id,
+                "preset": (preset or "department_vkr_2025") if effective_profile_id is None else None,
+                "rules": profile_config,
+            },
         }
 
         rep_query = select(Report).where(Report.job_id == job_uuid)
@@ -117,6 +125,7 @@ async def _async_process_job(
 @celery_app.task(name="validate_vkr")
 def validate_vkr(
     job_id: str, file_path: str, profile_id: int | None = None, originality_percent: float | None = None,
+    profile_config: dict | None = None, preset: str | None = None,
 ) -> dict:
     """
     Celery task orchestrating end-to-end VKR validation pipeline.
@@ -132,7 +141,7 @@ def validate_vkr(
     """
     logger.info(f"Celery task validate_vkr started for job {job_id}, file: {file_path}")
     try:
-        asyncio.run(_async_process_job(job_id, file_path, profile_id, originality_percent))
+        asyncio.run(_async_process_job(job_id, file_path, profile_id, originality_percent, profile_config, preset))
         logger.info(f"Validation successfully completed for job {job_id}")
         return {"job_id": job_id, "status": "COMPLETED"}
     except Exception as exc:
