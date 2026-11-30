@@ -1,14 +1,14 @@
 """Paragraph indent validation rule."""
-
 import re
-
 from app.domain.dto.document import DocumentDTO
 from app.domain.dto.violation import LocationDTO, ViolationDTO
 from app.rule_engine.base import BaseRule
 from app.rule_engine.registry import register_rule
 
-FIGURE_CAPTION_REGEX = re.compile(r"^Рисунок\s+(\d+(?:\.\d+)*)\s*[—–-]\s*(.+)$", re.IGNORECASE)
-TABLE_CAPTION_REGEX = re.compile(r"^Таблица\s+(\d+(?:\.\d+)*)\s*[—–-]\s*(.+)$", re.IGNORECASE)
+# Требуется тире после цифры — это отличает подпись от обычного текста
+FIGURE_CAPTION_REGEX = re.compile(r"^Рисунок\s+\d+(?:\.\d+)*\s*[—–-]", re.IGNORECASE)
+TABLE_CAPTION_REGEX = re.compile(r"^Таблица\s+\d+(?:\.\d+)*\s*[—–-]", re.IGNORECASE)
+LISTING_CAPTION_REGEX = re.compile(r"^Листинг\s+\d+(?:\.\d+)*\s*[—–-]", re.IGNORECASE)
 
 
 @register_rule("PARAGRAPH_INDENT")
@@ -39,16 +39,12 @@ class ParagraphIndentRule(BaseRule):
             if getattr(p, "has_image", False):
                 continue
 
-            # 3. Skip figure captions (governed by FIGURES_FORMAT rule)
-            if FIGURE_CAPTION_REGEX.match(text):
+            # 3. Skip figure, table, and listing captions (they have their own rules)
+            if FIGURE_CAPTION_REGEX.match(text) or TABLE_CAPTION_REGEX.match(text) or LISTING_CAPTION_REGEX.match(text):
                 continue
 
-            # Also skip centered figure lines like "Рисунок 1"
-            if p.alignment == "CENTER" and re.match(r"^Рисунок\s+\d+", text, re.IGNORECASE):
-                continue
-
-            # 4. Skip table captions (governed by TABLES_FORMAT rule)
-            if TABLE_CAPTION_REGEX.match(text):
+            # 4. Skip list items (governed by LISTS_FORMAT rule)
+            if p.list_level is not None:
                 continue
 
             # 5. Check indent tolerance
@@ -58,15 +54,15 @@ class ParagraphIndentRule(BaseRule):
                         rule_id=self.rule_id,
                         severity="ERROR",
                         message=(
-                            f"Неверный абзацный отступ. Требуется {expected_mm} мм, "
+                            f"Неверный абзацный отступ. Требуется {expected_mm:.1f} мм (допуск ±{tolerance_mm:.1f} мм), "
                             f"обнаружено {p.indent_mm:.1f} мм."
                         ),
                         location=LocationDTO(
                             paragraph_index=i,
-                            snippet=p.text[:60] if len(p.text) > 60 else p.text,
+                            snippet=text[:60],
                         ),
                         actual_value=f"{p.indent_mm:.1f} мм",
-                        expected_value=f"{expected_mm} мм",
+                        expected_value=f"{expected_mm:.1f} мм",
                     )
                 )
 

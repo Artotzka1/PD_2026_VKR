@@ -23,6 +23,8 @@ rules:
     l1_expected_alignment: "CENTER"
     l2_allowed_alignments: ["LEFT"]
     abbreviations_severity: "WARNING"
+  SECTIONS_NEW_PAGE:
+    enabled: true
   REQUIRED_SECTIONS:
     enabled: true
   CHAPTERS_COUNT:

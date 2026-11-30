@@ -62,7 +62,7 @@ def test_paragraph_indent_rule_invalid_indent():
     assert v.severity == "ERROR"
     assert v.actual_value == "0.0 мм"
     assert v.expected_value == "12.5 мм"
-    assert "Неверный абзацный отступ. Требуется 12.5 мм, обнаружено 0.0 мм." in v.message
+    assert "Неверный абзацный отступ. Требуется 12.5 мм (допуск ±1.0 мм), обнаружено 0.0 мм." in v.message
     assert v.location.paragraph_index == 0
     assert v.location.snippet == "Абзац без красной строки, с нулевым отступом."
 

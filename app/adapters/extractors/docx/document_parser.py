@@ -10,15 +10,6 @@ class DocxExtractor:
     """Extractor for Microsoft Word (.docx) documents into Domain DTOs."""
 
     def extract(self, file_path: str) -> DocumentDTO:
-        """
-        Extract document structure, paragraphs, tables, and metadata from a .docx file.
-
-        Args:
-            file_path: Path to the .docx document.
-
-        Returns:
-            DocumentDTO: Fully populated in-memory representation of the document.
-        """
         # 1. Extract metadata (pages, words) from docProps/app.xml
         pages, words = extract_page_count(file_path)
 
@@ -58,13 +49,15 @@ class DocxExtractor:
                     )
                 )
 
-            # Extract list nesting level
             list_level = resolver.get_list_level(p)
 
-            # Check for embedded images (DrawingML or VML)
             has_image = False
             if hasattr(p, "_p") and p._p is not None:
                 has_image = bool(p._p.xpath(".//w:drawing | .//w:pict"))
+
+            # Извлечение новых свойств для правил 29 и 30
+            page_break_before = resolver.get_page_break_before(p)
+            spacing_after_mm = resolver.get_spacing_after_mm(p)
 
             paragraphs_dto.append(
                 ParagraphDTO(
@@ -76,10 +69,12 @@ class DocxExtractor:
                     runs=runs_dto,
                     list_level=list_level,
                     has_image=has_image,
+                    page_break_before=page_break_before,
+                    spacing_after_mm=spacing_after_mm,
                 )
             )
 
-        # 5. Iterate over tables
+        # 6. Iterate over tables
         for table in doc.tables:
             rows_count = len(table.rows)
             cols_count = len(table.columns)
@@ -97,7 +92,7 @@ class DocxExtractor:
                 )
             )
 
-        # 6. Extract section margins (from the first section if available)
+        # 7. Extract section margins
         margin_left_mm: float | None = None
         margin_right_mm: float | None = None
         margin_top_mm: float | None = None
@@ -126,7 +121,7 @@ class DocxExtractor:
                 except Exception:
                     margin_bottom_mm = None
 
-        # 7. Return populated DocumentDTO
+        # 8. Return populated DocumentDTO
         return DocumentDTO(
             paragraphs=paragraphs_dto,
             tables=tables_dto,

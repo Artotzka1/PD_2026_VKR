@@ -138,6 +138,7 @@ def test_profile_service_load_yaml_preset():
         "PAGE_MARGINS",
         "MAIN_TEXT_FONT",
         "HEADINGS_FORMAT",
+        "SECTIONS_NEW_PAGE",
         "REQUIRED_SECTIONS",
         "CHAPTERS_COUNT",
         "TOC_MATCHING",
