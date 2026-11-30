@@ -7,7 +7,7 @@ from app.domain.dto.violation import LocationDTO, ViolationDTO
 from app.rule_engine.base import BaseRule
 from app.rule_engine.registry import register_rule
 from app.rule_engine.rules.bibliography.utils import BIBLIOGRAPHY_HEADING_REGEX
-from app.rule_engine.rules.structure.body_boundaries import appendix_headers, is_toc_entry, main_text_start
+from app.rule_engine.rules.structure.body_boundaries import appendix_headers, cover_header_end, is_toc_entry, main_text_start
 
 REFERENCE = (
     r"\[\s*[1-9]\d*(?:\s*[-–—,;]\s*[1-9]\d*)*"
@@ -33,7 +33,9 @@ class AIGenerationCheckRule(BaseRule):
 
     def check(self, doc: DocumentDTO, params: dict) -> list[ViolationDTO]:
         end = next((index for index, _ in appendix_headers(doc)), len(doc.paragraphs))
-        start = main_text_start(doc) or 0
+        start = main_text_start(doc)
+        if start is None:
+            start = cover_header_end(doc)
         violations = []
         for index in range(start, end):
             paragraph = doc.paragraphs[index]

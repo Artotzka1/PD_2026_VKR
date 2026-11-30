@@ -4,10 +4,40 @@ import re
 from collections.abc import Iterator
 
 from app.domain.dto.document import DocumentDTO, ParagraphDTO
+from app.domain.dto.document_layout import DocumentWithLayout
 from app.rule_engine.utils import normalize_whitespace
 
 APPENDIX_HEADER = re.compile(r"^приложение\s+([а-яёa-z])\b([\s\S]*)$", re.IGNORECASE)
 TOC_PAGE = re.compile(r"(?:\t|\.{2,})\s*\d+\s*$")
+WORK_TITLE = re.compile(
+    r"^(?:отч[её]т\s+по\s+(?:лабораторной|практической)\s+работе|"
+    r"выпускная\s+квалификационная\s+работа)\b", re.IGNORECASE,
+)
+INSTITUTION = re.compile(r"\b(?:министерство|университет|институт|академия)\b", re.IGNORECASE)
+
+
+def cover_header_end(doc: DocumentDTO) -> int:
+    """Recognize the centered institution, work title and topic on the first page."""
+    if not isinstance(doc, DocumentWithLayout):
+        return 0
+    institution = work_title = False
+    end = 0
+    for i, paragraph in enumerate(doc.paragraphs):
+        layout = doc.layout.get(i)
+        if layout is None:
+            break
+        pages = layout.rendered_pages if doc.has_rendered_pagination else layout.explicit_pages
+        if pages != (1, 1):
+            break
+        text = normalize_whitespace(paragraph.text)
+        if not text:
+            continue
+        if paragraph.alignment != "CENTER" or paragraph.is_heading:
+            break
+        institution |= bool(INSTITUTION.search(text))
+        work_title |= bool(WORK_TITLE.match(text))
+        end = i + 1
+    return end if institution and work_title else 0
 
 
 def is_toc_entry(paragraph: ParagraphDTO) -> bool:

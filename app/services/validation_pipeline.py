@@ -40,7 +40,8 @@ class ValidationPipeline:
         """
         # 1. Extract DTO
         doc_dto = self.extractor.extract(file_path)
-        layout_rules = ("HEADINGS_FORMAT", "HEADINGS_SPACING", "ORPHAN_LINES", "DOCUMENT_VOLUME")
+        layout_rules = ("HEADINGS_FORMAT", "HEADINGS_SPACING", "ORPHAN_LINES", "DOCUMENT_VOLUME",
+                        "PARAGRAPH_INDENT", "AI_GENERATION_CHECK")
         if any(
             isinstance(profile_config.get(rule_id), dict) and profile_config[rule_id].get("enabled", True)
             for rule_id in layout_rules

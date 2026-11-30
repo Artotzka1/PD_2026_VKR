@@ -28,8 +28,8 @@ def detect_mixed_scripts(word: str) -> bool:
     if not word:
         return False
 
-    # Split compound words by hyphens and dashes (e.g. IP-адрес, HTTP-сервер, Wi-Fi)
-    subwords = re.split(r"[-–—_]", word)
+    # Compare scripts within a word. Operators also separate Excel functions and cell references.
+    subwords = re.findall(r"[^\W_]+", word)
 
     for part in subwords:
         part = part.strip()
