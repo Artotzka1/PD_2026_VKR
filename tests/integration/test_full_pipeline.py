@@ -146,6 +146,7 @@ def test_profile_service_load_yaml_preset():
         "LISTINGS_FORMAT",
         "APPENDICES_FORMAT",
         "SOURCES_COUNT",
+        "SOURCES_FORMAT",
         "CROSS_REFERENCES",
         "LISTS_FORMAT",
         "ANTI_PLAGIARISM_HOMOGLYPHS",

@@ -5,6 +5,7 @@ Importing this package triggers the registration of all implemented rules in RUL
 
 from app.rule_engine.rules.bibliography.cross_references import CrossReferencesRule
 from app.rule_engine.rules.bibliography.sources_count import SourcesCountRule
+from app.rule_engine.rules.bibliography.sources_format import SourcesFormatRule
 from app.rule_engine.rules.objects.appendices import AppendicesRule
 from app.rule_engine.rules.objects.figures import FiguresRule
 from app.rule_engine.rules.objects.listings import ListingsRule
@@ -43,6 +44,7 @@ __all__ = [
     "ParagraphIndentRule",
     "RequiredSectionsRule",
     "SourcesCountRule",
+    "SourcesFormatRule",
     "TablesRule",
     "TocMatchingRule",
 ]

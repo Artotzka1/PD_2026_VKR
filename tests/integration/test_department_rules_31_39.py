@@ -102,7 +102,7 @@ def test_technical_assignment_uses_12pt_only_in_its_appendix(check_document):
     doc.add_paragraph("СОДЕРЖАНИЕ")
     doc.add_paragraph("Приложение А — Техническое задание\t76")
     doc.add_paragraph("ВВЕДЕНИЕ")
-    doc.add_paragraph("Текст работы").runs[0].font.size = Pt(12)
+    doc.add_paragraph("Текст работы. См. приложение А и приложение Б.").runs[0].font.size = Pt(12)
     doc.add_paragraph("ПРИЛОЖЕНИЕ А")
     doc.add_paragraph("ТЕХНИЧЕСКОЕ ЗАДАНИЕ")
     doc.add_paragraph("Требования к продукту").runs[0].font.size = Pt(12)

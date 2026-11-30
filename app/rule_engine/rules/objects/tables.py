@@ -1,4 +1,4 @@
-"""Tables format and cross-references validation rule."""
+"""Tables format, sequential numbering, and cross-references validation rule."""
 
 import re
 
@@ -12,10 +12,10 @@ TABLE_CAPTION_REGEX = re.compile(r"^Таблица\s+(\d+(?:\.\d+)*)\s*[—–-]
 
 @register_rule("TABLES_FORMAT")
 class TablesRule(BaseRule):
-    """Validates table captions formatting (alignment, indent, dot) and cross-references in text."""
+    """Validates table captions formatting (alignment, indent, dot), sequential numbering, and cross-references."""
 
     def check(self, doc: DocumentDTO, params: dict) -> list[ViolationDTO]:
-        """Validate table captions and cross-references throughout document body.
+        """Validate table captions, sequential numbering, and cross-references throughout document.
 
         Args:
             doc: Extracted document DTO.
@@ -74,16 +74,85 @@ class TablesRule(BaseRule):
                         )
                     )
 
-        # 4. Check cross-references in non-caption text
-        body_text = "\n".join(
+        # 4. Check sequential numbering of tables (п. 20 регламента)
+        seen_tbl_nums: set[str] = set()
+        chapter_sub_nums: dict[int, int] = {}
+
+        for p_idx, tbl_num, p in tables:
+            # Check duplicate numbers
+            if tbl_num in seen_tbl_nums:
+                violations.append(
+                    ViolationDTO(
+                        rule_id=self.rule_id,
+                        severity="ERROR",
+                        message=f"Дублирование номера таблицы '{tbl_num}' (п. 20 регламента).",
+                        location=LocationDTO(paragraph_index=p_idx, snippet=p.text.strip()[:60]),
+                        actual_value=f"Таблица {tbl_num} (повторно)",
+                        expected_value="Уникальный номер таблицы",
+                    )
+                )
+            seen_tbl_nums.add(tbl_num)
+
+        # Check sequence across multiple tables
+        if len(tables) > 1:
+            first_parts = tables[0][1].split(".")
+            expected_simple_num = int(first_parts[0]) if (len(first_parts) == 1 and first_parts[0].isdigit()) else 1
+
+            for p_idx, tbl_num, p in tables:
+                parts = tbl_num.split(".")
+                if len(parts) == 1 and parts[0].isdigit():
+                    actual_num = int(parts[0])
+                    if actual_num != expected_simple_num:
+                        violations.append(
+                            ViolationDTO(
+                                rule_id=self.rule_id,
+                                severity="ERROR",
+                                message=(
+                                    f"Нарушена сквозная нумерация таблиц (п. 20 регламента). "
+                                    f"Ожидался номер '{expected_simple_num}', обнаружен '{tbl_num}'."
+                                ),
+                                location=LocationDTO(paragraph_index=p_idx, snippet=p.text.strip()[:60]),
+                                actual_value=f"Таблица {tbl_num}",
+                                expected_value=f"Таблица {expected_simple_num}",
+                            )
+                        )
+                    expected_simple_num = max(expected_simple_num, actual_num) + 1
+                elif len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
+                    ch_idx, sub_idx = int(parts[0]), int(parts[1])
+                    expected_sub = chapter_sub_nums.get(ch_idx, 1)
+                    if sub_idx != expected_sub:
+                        violations.append(
+                            ViolationDTO(
+                                rule_id=self.rule_id,
+                                severity="ERROR",
+                                message=(
+                                    f"Нарушена нумерация таблиц в главе {ch_idx} (п. 20 регламента). "
+                                    f"Ожидался номер '{ch_idx}.{expected_sub}', обнаружен '{tbl_num}'."
+                                ),
+                                location=LocationDTO(paragraph_index=p_idx, snippet=p.text.strip()[:60]),
+                                actual_value=f"Таблица {tbl_num}",
+                                expected_value=f"Таблица {ch_idx}.{expected_sub}",
+                            )
+                        )
+                    chapter_sub_nums[ch_idx] = max(expected_sub, sub_idx) + 1
+
+        # 5. Check cross-references in non-caption text and table cells
+        body_parts = [
             p.text for idx, p in enumerate(doc.paragraphs) if idx not in caption_indices
-        )
+        ]
+        for tbl in doc.tables:
+            for row in tbl.text_content:
+                for cell in row:
+                    if cell.strip():
+                        body_parts.append(cell.strip())
+
+        full_search_text = "\n".join(body_parts)
 
         for p_idx, tbl_num, p in tables:
             caption_text = p.text.strip()
             # Reference patterns: "таблица X", "табл. X", "табл X", "(таблица X)", "(табл. X)"
             ref_pattern = rf"(?:\b|\()(?:\u0442\u0430\u0431\u043b\u0438\u0446[а-я]*|\u0442\u0430\u0431\u043b\.?)\s+{re.escape(tbl_num)}(?!(?:\.\d|\d))"
-            if not re.search(ref_pattern, body_text, re.IGNORECASE):
+            if not re.search(ref_pattern, full_search_text, re.IGNORECASE):
                 violations.append(
                     ViolationDTO(
                         rule_id=self.rule_id,

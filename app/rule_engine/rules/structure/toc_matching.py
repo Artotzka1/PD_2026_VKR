@@ -18,7 +18,7 @@ FORBIDDEN_TOC_ITEMS: tuple[str, ...] = (
 
 
 def _is_real_heading(p: ParagraphDTO) -> bool:
-    """Determine whether paragraph is a real body heading (Level 1 or Level 2)."""
+    """Determine whether paragraph is a real body heading (Level 1, Level 2 or Appendix)."""
     text = p.text.strip()
     if not text:
         return False
@@ -27,20 +27,25 @@ def _is_real_heading(p: ParagraphDTO) -> bool:
     if p.is_heading or "heading" in style_lower or "заголовок" in style_lower:
         return True
 
+    # Check for appendices (e.g. "ПРИЛОЖЕНИЕ А — Исходный код")
+    is_appendix = bool(re.match(r"^\s*ПРИЛОЖЕНИЕ\s+[А-ЯA-Z]\b", text, re.IGNORECASE))
+    if is_appendix and len(text.split()) <= 25:
+        return True
+
     # Check structural section or chapter pattern
     is_numbered_chapter = bool(re.match(r"^\s*(?:глава|раздел)?\s*\d+[\.\s]+", text, re.IGNORECASE))
     is_numbered_sub = bool(re.match(r"^\s*(?:подраздел\s+)?\d+\.\d+", text, re.IGNORECASE))
     is_structural = bool(
         re.match(
-            r"^\s*(?:заключение|список\s+(?:использованных\s+)?источников|список\s+литературы|библиографический\s+список|библиография|приложение)\b",
+            r"^\s*(?:заключение|список\s+(?:использованных\s+)?источников|список\s+литературы|библиографический\s+список|библиография)\b",
             text,
             re.IGNORECASE,
         )
     )
 
-    if (is_numbered_chapter or is_structural) and (text.isupper() or len(text.split()) <= 8):
+    if (is_numbered_chapter or is_structural) and (text.isupper() or len(text.split()) <= 10):
         return True
-    if is_numbered_sub and len(text.split()) <= 12 and not text.endswith("."):
+    if is_numbered_sub and len(text.split()) <= 15 and not text.endswith("."):
         return True
 
     return False
@@ -48,7 +53,7 @@ def _is_real_heading(p: ParagraphDTO) -> bool:
 
 @register_rule("TOC_MATCHING")
 class TocMatchingRule(BaseRule):
-    """Validates Table of Contents boundaries, forbidden items, and consistency with body headings."""
+    """Validates Table of Contents boundaries, forbidden items, and bidirectional consistency with body headings."""
 
     def check(self, doc: DocumentDTO, params: dict) -> list[ViolationDTO]:
         """Verify Table of Contents items against document structure.
@@ -142,13 +147,18 @@ class TocMatchingRule(BaseRule):
                     )
                     break
 
-        # 4. Check that all real headings after Введение are present in TOC (п. 11 регламента)
-        for i in range(intro_idx + 1, len(doc.paragraphs)):
+        # Collect all real body headings (from Intro onwards)
+        real_body_headings: list[tuple[int, str]] = []
+        for i in range(intro_idx, len(doc.paragraphs)):
             p = doc.paragraphs[i]
-            if not _is_real_heading(p):
-                continue
+            if i == intro_idx or _is_real_heading(p):
+                real_body_headings.append((i, p.text.strip()))
 
-            real_heading_text = p.text.strip()
+        # 4. Check forward: that all real headings after Введение are present in TOC (п. 11 регламента)
+        for i, real_heading_text in real_body_headings:
+            if i == intro_idx:
+                # Введение itself is usually the start, can be in TOC or implied
+                continue
             matched = any(matches_heading_fuzzy(real_heading_text, cleaned) for _, _, cleaned in toc_entries)
             if not matched:
                 violations.append(
@@ -159,6 +169,24 @@ class TocMatchingRule(BaseRule):
                         location=LocationDTO(paragraph_index=i, snippet=real_heading_text[:60]),
                         actual_value=real_heading_text,
                         expected_value="Присутствует в Содержании",
+                    )
+                )
+
+        # 5. Check reverse: that every TOC entry exists in the actual document body (no phantom headings)
+        for p_idx, raw_line, cleaned in toc_entries:
+            # Skip checking forbidden items again or common header words
+            if any(forbidden in cleaned.lower() for forbidden in FORBIDDEN_TOC_ITEMS):
+                continue
+            matched = any(matches_heading_fuzzy(cleaned, real_title) for _, real_title in real_body_headings)
+            if not matched:
+                violations.append(
+                    ViolationDTO(
+                        rule_id=self.rule_id,
+                        severity="ERROR",
+                        message=f"Раздел из Содержания отсутствует в основном тексте работы: '{cleaned}'",
+                        location=LocationDTO(paragraph_index=p_idx, snippet=raw_line[:60]),
+                        actual_value=cleaned,
+                        expected_value="Присутствует в тексте документа",
                     )
                 )
 
