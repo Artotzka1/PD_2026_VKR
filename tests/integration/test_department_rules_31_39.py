@@ -58,6 +58,53 @@ def test_heading_spacing_and_styles(check_document):
         assert any(part in violation["message"] for violation in violations)
 
 
+@pytest.mark.parametrize("rule_id", ["AI_GENERATION_CHECK", "PARAGRAPH_INDENT"])
+@pytest.mark.parametrize(("work_title", "style"), [
+    ("ОТЧЕТ ПО ЛАБОРАТОРНОЙ РАБОТЕ №4", "Normal"),
+    ("ВЫПУСКНАЯ КВАЛИФИКАЦИОННАЯ РАБОТА", "Heading 1"),
+])
+def test_cover_is_skipped_but_body_is_checked(check_document, rule_id, work_title, style):
+    doc = Document()
+    for text, paragraph_style in (
+        ("«МОСКОВСКИЙ ПОЛИТЕХНИЧЕСКИЙ УНИВЕРСИТЕТ»", "Normal"),
+        (work_title, style),
+        ("«Анализ данных по показателям»", "Normal"),
+    ):
+        doc.add_paragraph(text, style=paragraph_style).alignment = WD_ALIGN_PARAGRAPH.CENTER
+    doc.add_page_break()
+    doc.add_paragraph("«Это прямая цитата без ссылки»")
+    issues = check_document(doc, rule_id)
+    assert [v["location"]["paragraph_index"] for v in issues] == [4]
+
+
+def test_lab_subheadings_are_not_body_paragraphs(check_document):
+    doc = Document()
+    section = doc.add_paragraph()
+    section.add_run("КОНТРОЛЬНЫЕ ВОПРОСЫ").bold = True
+    section.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    doc.add_paragraph().add_run("\tЭтап 2 (продолжение): Расчёт").bold = True
+    doc.add_paragraph("Этап 2: описание в обычном абзаце.")
+    issues = check_document(doc, "PARAGRAPH_INDENT")
+    assert [v["location"]["paragraph_index"] for v in issues] == [2]
+
+
+def test_excel_formulas_keep_word_boundaries(check_document):
+    doc = Document()
+    doc.add_paragraph("=СУММ(E2:E51)/49 =КОРЕНЬ(F2) =ЦЕЛОЕ(1+3,322*LOG10(50))")
+    doc.add_paragraph("=СУMМ(E2:E51)")  # Latin M inside the function name.
+    issues = check_document(doc, "ANTI_PLAGIARISM_HOMOGLYPHS")
+    assert [v["location"]["paragraph_index"] for v in issues] == [1]
+
+
+@pytest.mark.parametrize("separator", ["\u200b", "\u0301"])
+def test_invisible_characters_do_not_hide_mixed_scripts(check_document, separator):
+    doc = Document()
+    doc.add_paragraph(f"=С{separator}YММ(E2:E51)")
+    doc.add_paragraph(f"=С{separator}УММ(E2:E51)")
+    issues = check_document(doc, "ANTI_PLAGIARISM_HOMOGLYPHS")
+    assert [v["location"]["paragraph_index"] for v in issues] == [0]
+
+
 def test_blank_paragraphs_can_make_a_heading_gap_too_large(check_document):
     doc = Document()
     doc.styles["Normal"].font.size = Pt(14)

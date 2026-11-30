@@ -1,14 +1,19 @@
 """Paragraph indent validation rule."""
+
 import re
+
 from app.domain.dto.document import DocumentDTO
+from app.domain.dto.document_layout import paragraph_layout
 from app.domain.dto.violation import LocationDTO, ViolationDTO
 from app.rule_engine.base import BaseRule
 from app.rule_engine.registry import register_rule
+from app.rule_engine.rules.structure.body_boundaries import cover_header_end
 
 # Требуется тире после цифры — это отличает подпись от обычного текста
 FIGURE_CAPTION_REGEX = re.compile(r"^Рисунок\s+\d+(?:\.\d+)*\s*[—–-]", re.IGNORECASE)
 TABLE_CAPTION_REGEX = re.compile(r"^Таблица\s+\d+(?:\.\d+)*\s*[—–-]", re.IGNORECASE)
 LISTING_CAPTION_REGEX = re.compile(r"^Листинг\s+\d+(?:\.\d+)*\s*[—–-]", re.IGNORECASE)
+STEP_TITLE = re.compile(r"^этап\s+\d+\s*(?:\(продолжение\)\s*)?:", re.IGNORECASE)
 
 
 @register_rule("PARAGRAPH_INDENT")
@@ -29,10 +34,17 @@ class ParagraphIndentRule(BaseRule):
         tolerance_mm = float(params.get("tolerance_mm", 1.0))
         violations: list[ViolationDTO] = []
 
-        for i, p in enumerate(doc.paragraphs):
+        for i in range(cover_header_end(doc), len(doc.paragraphs)):
+            p = doc.paragraphs[i]
             text = p.text.strip()
             # 1. Skip empty paragraphs and headings
             if not text or p.is_heading:
+                continue
+            layout = paragraph_layout(doc, i)
+            if layout and layout.bold and (
+                (p.alignment == "CENTER" and text.casefold() == "контрольные вопросы")
+                or STEP_TITLE.match(text)
+            ):
                 continue
 
             # 2. Skip paragraphs containing embedded images

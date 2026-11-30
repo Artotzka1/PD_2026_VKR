@@ -42,11 +42,11 @@ class ValidationPipeline:
         profile_config = ProfileService.validate_rules(profile_config)
         # 1. Extract DTO
         doc_dto = self.extractor.extract(file_path)
-        layout_rules = ("HEADINGS_FORMAT", "HEADINGS_SPACING", "SECTIONS_NEW_PAGE", "ORPHAN_LINES", "DOCUMENT_VOLUME")
-        if any(
-            isinstance(profile_config.get(rule_id), dict) and profile_config[rule_id].get("enabled", True)
-            for rule_id in layout_rules
-        ):
+        layout_rules = (
+            "HEADINGS_FORMAT", "HEADINGS_SPACING", "SECTIONS_NEW_PAGE", "ORPHAN_LINES",
+            "DOCUMENT_VOLUME", "PARAGRAPH_INDENT", "AI_GENERATION_CHECK",
+        )
+        if any(rule_id in profile_config and profile_config[rule_id].get("enabled", True) for rule_id in layout_rules):
             doc_dto = add_docx_layout(doc_dto, file_path)
         if isinstance(profile_config.get("ORIGINALITY_PERCENT"), dict):
             profile_config = {
