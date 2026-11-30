@@ -16,7 +16,6 @@ def safe_xpath(element: Any, query: str) -> list[Any]:
     try:
         return element.xpath(query, namespaces=NAMESPACES)
     except TypeError:
-        # BaseOxmlElement.xpath() from python-docx doesn't accept namespaces argument
         return element.xpath(query)
     except Exception:
         try:
@@ -41,6 +40,8 @@ class StyleHierarchyResolver:
         self._alignment_cache: dict[str, str | None] = {}
         self._font_size_cache: dict[str, float | None] = {}
         self._font_name_cache: dict[str, str | None] = {}
+        self._page_break_cache: dict[str, bool] = {}
+        self._spacing_after_cache: dict[str, float | None] = {}
 
         self._index_styles()
 
@@ -53,7 +54,6 @@ class StyleHierarchyResolver:
         if styles_elem is None:
             return
 
-        # 1. Parse docDefaults
         doc_defaults = safe_xpath(styles_elem, "./w:docDefaults")
         if doc_defaults:
             dd = doc_defaults[0]
@@ -76,7 +76,6 @@ class StyleHierarchyResolver:
             if rfonts_nodes:
                 self._doc_default_font_name = rfonts_nodes[0]
 
-        # 2. Index styles by styleId and by name
         style_nodes = safe_xpath(styles_elem, "./w:style")
         for s in style_nodes:
             sid = s.get(f"{{{W_NS}}}styleId")
@@ -93,7 +92,6 @@ class StyleHierarchyResolver:
         if ind_elem is None:
             return None
 
-        # 1. First line indent (dxa / twips)
         fl = ind_elem.get(f"{{{W_NS}}}firstLine")
         if fl is not None:
             try:
@@ -101,7 +99,6 @@ class StyleHierarchyResolver:
             except ValueError:
                 pass
 
-        # 2. Hanging indent (negative first line)
         hanging = ind_elem.get(f"{{{W_NS}}}hanging")
         if hanging is not None:
             try:
@@ -109,7 +106,6 @@ class StyleHierarchyResolver:
             except ValueError:
                 pass
 
-        # 3. First line in characters (e.g. 125 = 1.25 chars)
         flc = ind_elem.get(f"{{{W_NS}}}firstLineChars")
         if flc is not None:
             try:
@@ -118,7 +114,6 @@ class StyleHierarchyResolver:
             except ValueError:
                 pass
 
-        # 4. Hanging in characters
         hc = ind_elem.get(f"{{{W_NS}}}hangingChars")
         if hc is not None:
             try:
@@ -145,21 +140,12 @@ class StyleHierarchyResolver:
         return jc_val.upper()
 
     def get_paragraph_indent_mm(self, paragraph: Any) -> float:
-        """
-        Determines the effective first line indent of a paragraph, checking:
-        1. Direct paragraph formatting (python-docx and raw XML).
-        2. Paragraph style and its inheritance chain (python-docx and XML).
-        3. Document defaults (docDefaults).
-        Falls back to 0.0 mm.
-        """
-        # 1. Direct python-docx first_line_indent
         try:
             if paragraph.paragraph_format and paragraph.paragraph_format.first_line_indent is not None:
                 return float(paragraph.paragraph_format.first_line_indent.mm)
         except Exception:
             pass
 
-        # 2. Direct raw XML on paragraph <w:pPr>/<w:ind>
         if hasattr(paragraph, "_p") and paragraph._p is not None:
             ind_nodes = safe_xpath(paragraph._p, "./w:pPr/w:ind")
             if ind_nodes:
@@ -167,7 +153,6 @@ class StyleHierarchyResolver:
                 if val is not None:
                     return val
 
-        # 3. Style hierarchy
         style_key = self._get_paragraph_style_key(paragraph)
         if style_key:
             if style_key in self._indent_cache:
@@ -180,7 +165,6 @@ class StyleHierarchyResolver:
                 if indent is not None:
                     return indent
 
-        # 4. docDefaults
         if self._doc_default_indent is not None:
             return self._doc_default_indent
 
@@ -196,7 +180,6 @@ class StyleHierarchyResolver:
         return None
 
     def _resolve_style_indent(self, paragraph: Any) -> float | None:
-        # A. Traverse python-docx style hierarchy
         curr_style = getattr(paragraph, "style", None)
         visited_docx_styles: set[int] = set()
         while curr_style is not None and id(curr_style) not in visited_docx_styles:
@@ -208,7 +191,6 @@ class StyleHierarchyResolver:
                 pass
             curr_style = getattr(curr_style, "base_style", None)
 
-        # B. Traverse XML style hierarchy in doc.styles
         style_key = self._get_paragraph_style_key(paragraph)
         visited_xml_styles: set[int] = set()
         curr_elem = self._find_style_element(style_key)
@@ -221,7 +203,6 @@ class StyleHierarchyResolver:
                 if val is not None:
                     return val
 
-            # Follow w:basedOn
             based_on_nodes = safe_xpath(curr_elem, "./w:basedOn/@w:val")
             if based_on_nodes:
                 curr_elem = self._find_style_element(based_on_nodes[0])
@@ -241,21 +222,17 @@ class StyleHierarchyResolver:
         return None
 
     def get_paragraph_alignment(self, paragraph: Any) -> str | None:
-        """Determines paragraph alignment considering direct formatting and style inheritance."""
-        # 1. Direct python-docx
         try:
             if paragraph.alignment is not None:
                 return getattr(paragraph.alignment, "name", str(paragraph.alignment)).upper()
         except Exception:
             pass
 
-        # 2. Direct XML
         if hasattr(paragraph, "_p") and paragraph._p is not None:
             jc_nodes = safe_xpath(paragraph._p, "./w:pPr/w:jc/@w:val")
             if jc_nodes:
                 return self._map_alignment(jc_nodes[0])
 
-        # 3. Style hierarchy
         style_key = self._get_paragraph_style_key(paragraph)
         if style_key:
             if style_key in self._alignment_cache:
@@ -266,7 +243,6 @@ class StyleHierarchyResolver:
             if alignment is not None:
                 return alignment
 
-        # 4. docDefaults
         return self._doc_default_alignment
 
     def _resolve_style_alignment(self, paragraph: Any) -> str | None:
@@ -295,15 +271,12 @@ class StyleHierarchyResolver:
         return None
 
     def get_run_font_size(self, run: Any, paragraph: Any) -> float | None:
-        """Determines run font size in pt, checking run, paragraph style, and doc defaults."""
-        # 1. Direct python-docx
         try:
             if run.font and run.font.size is not None:
                 return float(run.font.size.pt)
         except Exception:
             pass
 
-        # 2. Direct run XML
         if hasattr(run, "_r") and run._r is not None:
             sz_nodes = safe_xpath(run._r, "./w:rPr/w:sz/@w:val")
             if sz_nodes:
@@ -312,7 +285,6 @@ class StyleHierarchyResolver:
                 except ValueError:
                     pass
 
-        # 3. Paragraph style
         style_key = self._get_paragraph_style_key(paragraph)
         if style_key:
             if style_key in self._font_size_cache:
@@ -324,6 +296,19 @@ class StyleHierarchyResolver:
                 return size
 
         return None
+
+    def get_run_font_name(self, run: Any, paragraph: Any) -> str | None:
+        if run.font.name is not None:
+            return run.font.name
+        for start in (run.style, paragraph.style):
+            style = start
+            visited: set[str] = set()
+            while style is not None and style.style_id not in visited:
+                visited.add(style.style_id)
+                if style.font.name is not None:
+                    return style.font.name
+                style = style.base_style
+        return self._doc_default_font_name
 
     def _resolve_style_font_size(self, paragraph: Any) -> float | None:
         curr_style = getattr(paragraph, "style", None)
@@ -354,7 +339,6 @@ class StyleHierarchyResolver:
         return None
 
     def get_list_level(self, paragraph: Any) -> int | None:
-        """Extracts list nesting level from paragraph or its style."""
         if hasattr(paragraph, "_p") and paragraph._p is not None:
             ilvl_nodes = safe_xpath(paragraph._p, "./w:pPr/w:numPr/w:ilvl/@w:val")
             if ilvl_nodes:
@@ -372,5 +356,116 @@ class StyleHierarchyResolver:
                     return int(ilvl_nodes[0])
                 except ValueError:
                     pass
+
+        return None
+
+    # ==========================================
+    # НОВЫЕ МЕТОДЫ для правил 29 и 30
+    # ==========================================
+
+    def get_page_break_before(self, paragraph: Any) -> bool:
+        """Determines whether a page break is set before the paragraph."""
+        try:
+            if paragraph.paragraph_format and paragraph.paragraph_format.page_break_before is not None:
+                return bool(paragraph.paragraph_format.page_break_before)
+        except Exception:
+            pass
+
+        if hasattr(paragraph, "_p") and paragraph._p is not None:
+            pb_nodes = safe_xpath(paragraph._p, "./w:pPr/w:pageBreakBefore")
+            if pb_nodes:
+                return True
+
+        style_key = self._get_paragraph_style_key(paragraph)
+        if style_key:
+            if style_key in self._page_break_cache:
+                return self._page_break_cache[style_key]
+
+            result = self._resolve_style_page_break(paragraph)
+            self._page_break_cache[style_key] = result
+            return result
+
+        return False
+
+    def _resolve_style_page_break(self, paragraph: Any) -> bool:
+        curr_style = getattr(paragraph, "style", None)
+        visited: set[int] = set()
+        while curr_style is not None and id(curr_style) not in visited:
+            visited.add(id(curr_style))
+            try:
+                if curr_style.paragraph_format and curr_style.paragraph_format.page_break_before is not None:
+                    return bool(curr_style.paragraph_format.page_break_before)
+            except Exception:
+                pass
+            curr_style = getattr(curr_style, "base_style", None)
+
+        style_key = self._get_paragraph_style_key(paragraph)
+        curr_elem = self._find_style_element(style_key)
+        visited_xml: set[int] = set()
+        while curr_elem is not None and id(curr_elem) not in visited_xml:
+            visited_xml.add(id(curr_elem))
+            pb_nodes = safe_xpath(curr_elem, "./w:pPr/w:pageBreakBefore")
+            if pb_nodes:
+                return True
+            based_on_nodes = safe_xpath(curr_elem, "./w:basedOn/@w:val")
+            curr_elem = self._find_style_element(based_on_nodes[0]) if based_on_nodes else None
+
+        return False
+
+    def get_spacing_after_mm(self, paragraph: Any) -> float:
+        """Determines the spacing after paragraph in millimeters."""
+        try:
+            if paragraph.paragraph_format and paragraph.paragraph_format.space_after is not None:
+                return float(paragraph.paragraph_format.space_after.mm)
+        except Exception:
+            pass
+
+        if hasattr(paragraph, "_p") and paragraph._p is not None:
+            sp_nodes = safe_xpath(paragraph._p, "./w:pPr/w:spacing/@w:after")
+            if sp_nodes:
+                try:
+                    return float(sp_nodes[0]) * 25.4 / 1440.0
+                except ValueError:
+                    pass
+
+        style_key = self._get_paragraph_style_key(paragraph)
+        if style_key:
+            if style_key in self._spacing_after_cache:
+                cached = self._spacing_after_cache[style_key]
+                if cached is not None:
+                    return cached
+
+            result = self._resolve_style_spacing_after(paragraph)
+            self._spacing_after_cache[style_key] = result
+            if result is not None:
+                return result
+
+        return 0.0
+
+    def _resolve_style_spacing_after(self, paragraph: Any) -> float | None:
+        curr_style = getattr(paragraph, "style", None)
+        visited: set[int] = set()
+        while curr_style is not None and id(curr_style) not in visited:
+            visited.add(id(curr_style))
+            try:
+                if curr_style.paragraph_format and curr_style.paragraph_format.space_after is not None:
+                    return float(curr_style.paragraph_format.space_after.mm)
+            except Exception:
+                pass
+            curr_style = getattr(curr_style, "base_style", None)
+
+        style_key = self._get_paragraph_style_key(paragraph)
+        curr_elem = self._find_style_element(style_key)
+        visited_xml: set[int] = set()
+        while curr_elem is not None and id(curr_elem) not in visited_xml:
+            visited_xml.add(id(curr_elem))
+            sp_nodes = safe_xpath(curr_elem, "./w:pPr/w:spacing/@w:after")
+            if sp_nodes:
+                try:
+                    return float(sp_nodes[0]) * 25.4 / 1440.0
+                except ValueError:
+                    pass
+            based_on_nodes = safe_xpath(curr_elem, "./w:basedOn/@w:val")
+            curr_elem = self._find_style_element(based_on_nodes[0]) if based_on_nodes else None
 
         return None

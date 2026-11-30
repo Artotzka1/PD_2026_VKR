@@ -1,0 +1,17 @@
+# Implemented subset of GOST 7.32-2017 (6.1.1).
+profile_name: "ГОСТ 7.32-2017 — базовые проверки оформления"
+rules:
+  PAGE_MARGINS:
+    enabled: true
+    left_mm: 30.0
+    right_mm: 15.0
+    top_mm: 20.0
+    bottom_mm: 20.0
+    tolerance_mm: 1.0
+  PARAGRAPH_INDENT:
+    enabled: true
+    expected_mm: 12.5
+    tolerance_mm: 1.0
+  MAIN_TEXT_FONT:
+    enabled: true
+    minimum_size_pt: 12.0

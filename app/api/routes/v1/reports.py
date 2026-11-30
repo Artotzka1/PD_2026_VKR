@@ -94,7 +94,7 @@ async def get_report(
         )
 
     summary_text = (
-        "Документ успешно прошел проверку нормоконтроля."
+        "По включённым правилам профиля ошибок не найдено."
         if report.is_valid
         else f"Обнаружено нарушений: {report.total_errors} критических ошибок, {report.total_warnings} предупреждений."
     )
@@ -102,9 +102,11 @@ async def get_report(
     if isinstance(report.violations, dict):
         raw_violations = report.violations.get("items", [])
         raw_stats = report.violations.get("stats")
+        raw_profile = report.violations.get("profile")
     else:
         raw_violations = report.violations or []
         raw_stats = None
+        raw_profile = None
 
     stats_schema = (
         DocumentStatsSchema(**raw_stats)
@@ -129,4 +131,5 @@ async def get_report(
         total_warnings=report.total_warnings,
         stats=stats_schema,
         violations=violations_schemas,
+        profile=raw_profile,
     )

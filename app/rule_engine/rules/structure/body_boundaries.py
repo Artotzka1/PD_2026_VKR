@@ -8,12 +8,13 @@ from app.domain.dto.document_layout import DocumentWithLayout
 from app.rule_engine.utils import normalize_whitespace
 
 APPENDIX_HEADER = re.compile(r"^приложение\s+([а-яёa-z])\b([\s\S]*)$", re.IGNORECASE)
-TOC_PAGE = re.compile(r"(?:\t|\.{2,})\s*\d+\s*$")
+TOC_PAGE = re.compile(r"(?:\t|\.{2,}|…)\s*\d+\s*$")
 WORK_TITLE = re.compile(
     r"^(?:отч[её]т\s+по\s+(?:лабораторной|практической)\s+работе|"
     r"выпускная\s+квалификационная\s+работа)\b", re.IGNORECASE,
 )
 INSTITUTION = re.compile(r"\b(?:министерство|университет|институт|академия)\b", re.IGNORECASE)
+COVER_END_TITLES = frozenset({"аннотация", "реферат", "содержание", "оглавление", "введение"})
 
 
 def cover_header_end(doc: DocumentDTO) -> int:
@@ -32,10 +33,14 @@ def cover_header_end(doc: DocumentDTO) -> int:
         text = normalize_whitespace(paragraph.text)
         if not text:
             continue
-        if paragraph.alignment != "CENTER" or paragraph.is_heading:
+        if paragraph.alignment != "CENTER" or text.casefold().rstrip(":.") in COVER_END_TITLES:
             break
-        institution |= bool(INSTITUTION.search(text))
-        work_title |= bool(WORK_TITLE.match(text))
+        is_institution = bool(INSTITUTION.search(text))
+        is_work_title = bool(WORK_TITLE.match(text))
+        if paragraph.is_heading and not (is_work_title or (is_institution and not work_title)):
+            break
+        institution |= is_institution
+        work_title |= is_work_title
         end = i + 1
     return end if institution and work_title else 0
 

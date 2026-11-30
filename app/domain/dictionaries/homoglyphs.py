@@ -1,6 +1,7 @@
 """Homoglyph and mixed-script detection utilities."""
 
 import re
+from unicodedata import category, normalize
 
 CYRILLIC_PATTERN = re.compile(r"[А-Яа-яЁё]")
 LATIN_PATTERN = re.compile(r"[A-Za-z]")
@@ -28,8 +29,12 @@ def detect_mixed_scripts(word: str) -> bool:
     if not word:
         return False
 
-    # Compare scripts within a word. Operators also separate Excel functions and cell references.
-    subwords = re.findall(r"[^\W_]+", word)
+    # Ignore format controls and combining marks when determining word boundaries.
+    # Visible operators still separate Excel function names from cell references.
+    normalized_word = "".join(
+        char for char in normalize("NFD", word) if category(char) not in {"Cf", "Mn", "Mc", "Me"}
+    )
+    subwords = re.findall(r"[^\W_]+", normalized_word)
 
     for part in subwords:
         part = part.strip()

@@ -12,6 +12,7 @@ from app.api.dependencies import get_db
 from app.api.schemas.job import JobCreateResponse, JobStatusResponse
 from app.core.config import settings
 from app.domain.models.job import Job
+from app.services.profile_service import ProfileConfigError, ProfileService
 from app.worker.tasks import validate_vkr
 
 router = APIRouter()
@@ -28,7 +29,13 @@ async def create_job(
     profile_id: Optional[int] = Form(None),
     db: AsyncSession = Depends(get_db),
     originality_percent: Optional[float] = Form(None, ge=0, le=100),
+    preset: str | None = Form(None),
 ) -> JobCreateResponse:
+    try:
+        rules = await ProfileService.get_active_profile_config(db, profile_id, preset)
+    except ProfileConfigError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
     # 1. Ensure storage directory exists and save uploaded file with unique name
     os.makedirs(settings.TEMP_STORAGE_PATH, exist_ok=True)
     unique_filename = f"{uuid.uuid4().hex}_{file.filename or 'document.docx'}"
@@ -54,10 +61,9 @@ async def create_job(
     await db.refresh(new_job)
 
     # 4. Enqueue background Celery task
-    if originality_percent is None:
-        validate_vkr.delay(str(new_job.id), file_path, profile_id)
-    else:
-        validate_vkr.delay(str(new_job.id), file_path, profile_id, originality_percent)
+    validate_vkr.delay(
+        str(new_job.id), file_path, profile_id, originality_percent, rules, preset,
+    )
 
     # 5. Return creation response
     return JobCreateResponse(

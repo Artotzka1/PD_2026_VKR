@@ -1,6 +1,6 @@
 """Page margins validation rule."""
 
-from app.domain.dto.document import DocumentDTO
+from app.domain.dto.document import DocumentDTO, SectionMarginsDTO
 from app.domain.dto.violation import LocationDTO, ViolationDTO
 from app.rule_engine.base import BaseRule
 from app.rule_engine.registry import register_rule
@@ -28,42 +28,32 @@ class MarginsRule(BaseRule):
 
         violations: list[ViolationDTO] = []
 
-        fields = [
-            ("левое", doc.margin_left_mm, left_mm),
-            ("правое", doc.margin_right_mm, right_mm),
-            ("верхнее", doc.margin_top_mm, top_mm),
-            ("нижнее", doc.margin_bottom_mm, bottom_mm),
-        ]
-
-        for name, actual, expected in fields:
-            if actual is None:
-                violations.append(
-                    ViolationDTO(
-                        rule_id=self.rule_id,
-                        severity="ERROR",
-                        message=(
-                            f"Не задан размер поля страницы: {name}. "
-                            f"Ожидается {expected:.1f} мм."
-                        ),
-                        location=LocationDTO(item_title=f"Поле страницы ({name})"),
-                        actual_value="Не определено",
-                        expected_value=f"{expected:.1f} мм",
-                    )
+        sections = doc.section_margins or [SectionMarginsDTO(
+            doc.margin_left_mm, doc.margin_right_mm, doc.margin_top_mm, doc.margin_bottom_mm,
+        )]
+        for number, section in enumerate(sections, start=1):
+            fields = (
+                ("левое", section.left_mm, left_mm),
+                ("правое", section.right_mm, right_mm),
+                ("верхнее", section.top_mm, top_mm),
+                ("нижнее", section.bottom_mm, bottom_mm),
+            )
+            for name, actual, expected in fields:
+                if actual is not None and abs(actual - expected) <= tolerance_mm:
+                    continue
+                actual_text = "Не определено" if actual is None else f"{actual:.1f} мм"
+                message = (
+                    f"Не задан размер поля страницы: {name}. Ожидается {expected:.1f} мм."
+                    if actual is None else
+                    f"Неверный размер поля страницы ({name}). "
+                    f"Требуется {expected:.1f} мм (допуск ±{tolerance_mm:.1f} мм), обнаружено {actual_text}."
                 )
-            elif abs(actual - expected) > tolerance_mm:
-                violations.append(
-                    ViolationDTO(
-                        rule_id=self.rule_id,
-                        severity="ERROR",
-                        message=(
-                            f"Неверный размер поля страницы ({name}). "
-                            f"Требуется {expected:.1f} мм (допуск ±{tolerance_mm:.1f} мм), "
-                            f"обнаружено {actual:.1f} мм."
-                        ),
-                        location=LocationDTO(item_title=f"Поле страницы ({name})"),
-                        actual_value=f"{actual:.1f} мм",
-                        expected_value=f"{expected:.1f} мм",
-                    )
-                )
+                item_title = f"Поле страницы ({name})"
+                if len(sections) > 1:
+                    item_title = f"Секция {number}, {item_title.lower()}"
+                violations.append(ViolationDTO(
+                    self.rule_id, message, LocationDTO(item_title=item_title),
+                    severity="ERROR", actual_value=actual_text, expected_value=f"{expected:.1f} мм",
+                ))
 
         return violations

@@ -6,6 +6,7 @@ from app.api.schemas.report import LocationDTO as LocationSchema, ViolationSchem
 from app.domain.dto.violation import ViolationDTO
 from app.rule_engine import RuleEngine
 from app.services.docx_layout import add_docx_layout
+from app.services.profile_service import ProfileService
 
 logger = logging.getLogger(__name__)
 
@@ -38,14 +39,14 @@ class ValidationPipeline:
                 - violations_dict_list (list[dict]): Serialized violations according to ViolationSchema.
                 - stats (dict): Document statistics: total_paragraphs, total_tables, total_sections.
         """
+        profile_config = ProfileService.validate_rules(profile_config)
         # 1. Extract DTO
         doc_dto = self.extractor.extract(file_path)
-        layout_rules = ("HEADINGS_FORMAT", "HEADINGS_SPACING", "ORPHAN_LINES", "DOCUMENT_VOLUME",
-                        "PARAGRAPH_INDENT", "AI_GENERATION_CHECK")
-        if any(
-            isinstance(profile_config.get(rule_id), dict) and profile_config[rule_id].get("enabled", True)
-            for rule_id in layout_rules
-        ):
+        layout_rules = (
+            "HEADINGS_FORMAT", "HEADINGS_SPACING", "SECTIONS_NEW_PAGE", "ORPHAN_LINES",
+            "DOCUMENT_VOLUME", "PARAGRAPH_INDENT", "AI_GENERATION_CHECK",
+        )
+        if any(rule_id in profile_config and profile_config[rule_id].get("enabled", True) for rule_id in layout_rules):
             doc_dto = add_docx_layout(doc_dto, file_path)
         if isinstance(profile_config.get("ORIGINALITY_PERCENT"), dict):
             profile_config = {
@@ -60,7 +61,7 @@ class ValidationPipeline:
         engine = RuleEngine(profile_config)
 
         # 3. Run validation
-        violations: list[ViolationDTO] = engine.run(doc_dto)
+        violations: list[ViolationDTO] = engine.run(doc_dto, report_failed_rules=True)
 
         # 4. Calculate metrics
         total_errors = sum(1 for v in violations if v.severity == "ERROR")
@@ -90,7 +91,7 @@ class ValidationPipeline:
         stats = {
             "total_paragraphs": len(doc_dto.paragraphs),
             "total_tables": len(doc_dto.tables),
-            "total_sections": 1,
+            "total_sections": len(doc_dto.section_margins) or 1,
         }
 
         # 5. Return tuple

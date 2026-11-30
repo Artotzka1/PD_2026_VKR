@@ -59,11 +59,18 @@ def test_heading_spacing_and_styles(check_document):
 
 
 @pytest.mark.parametrize("rule_id", ["AI_GENERATION_CHECK", "PARAGRAPH_INDENT"])
-def test_lab_cover_is_skipped_but_body_is_checked(check_document, rule_id):
+@pytest.mark.parametrize(("work_title", "style"), [
+    ("ОТЧЕТ ПО ЛАБОРАТОРНОЙ РАБОТЕ №4", "Normal"),
+    ("ВЫПУСКНАЯ КВАЛИФИКАЦИОННАЯ РАБОТА", "Heading 1"),
+])
+def test_cover_is_skipped_but_body_is_checked(check_document, rule_id, work_title, style):
     doc = Document()
-    for text in ("«МОСКОВСКИЙ ПОЛИТЕХНИЧЕСКИЙ УНИВЕРСИТЕТ»",
-                 "ОТЧЕТ ПО ЛАБОРАТОРНОЙ РАБОТЕ №4", "«Анализ данных по показателям»"):
-        doc.add_paragraph(text).alignment = WD_ALIGN_PARAGRAPH.CENTER
+    for text, paragraph_style in (
+        ("«МОСКОВСКИЙ ПОЛИТЕХНИЧЕСКИЙ УНИВЕРСИТЕТ»", "Normal"),
+        (work_title, style),
+        ("«Анализ данных по показателям»", "Normal"),
+    ):
+        doc.add_paragraph(text, style=paragraph_style).alignment = WD_ALIGN_PARAGRAPH.CENTER
     doc.add_page_break()
     doc.add_paragraph("«Это прямая цитата без ссылки»")
     issues = check_document(doc, rule_id)
@@ -87,6 +94,15 @@ def test_excel_formulas_keep_word_boundaries(check_document):
     doc.add_paragraph("=СУMМ(E2:E51)")  # Latin M inside the function name.
     issues = check_document(doc, "ANTI_PLAGIARISM_HOMOGLYPHS")
     assert [v["location"]["paragraph_index"] for v in issues] == [1]
+
+
+@pytest.mark.parametrize("separator", ["\u200b", "\u0301"])
+def test_invisible_characters_do_not_hide_mixed_scripts(check_document, separator):
+    doc = Document()
+    doc.add_paragraph(f"=С{separator}YММ(E2:E51)")
+    doc.add_paragraph(f"=С{separator}УММ(E2:E51)")
+    issues = check_document(doc, "ANTI_PLAGIARISM_HOMOGLYPHS")
+    assert [v["location"]["paragraph_index"] for v in issues] == [0]
 
 
 def test_blank_paragraphs_can_make_a_heading_gap_too_large(check_document):
@@ -133,7 +149,7 @@ def test_technical_assignment_uses_12pt_only_in_its_appendix(check_document):
     doc.add_paragraph("СОДЕРЖАНИЕ")
     doc.add_paragraph("Приложение А — Техническое задание\t76")
     doc.add_paragraph("ВВЕДЕНИЕ")
-    doc.add_paragraph("Текст работы").runs[0].font.size = Pt(12)
+    doc.add_paragraph("Текст работы. См. приложение А и приложение Б.").runs[0].font.size = Pt(12)
     doc.add_paragraph("ПРИЛОЖЕНИЕ А")
     doc.add_paragraph("ТЕХНИЧЕСКОЕ ЗАДАНИЕ")
     doc.add_paragraph("Требования к продукту").runs[0].font.size = Pt(12)
@@ -269,10 +285,27 @@ def test_upload_forwards_originality_and_rejects_out_of_range(tmp_path, monkeypa
         )
         assert response.status_code == 201
         assert enqueue.call_args.args[0] == response.json()["job_id"]
-        assert enqueue.call_args.args[-2:] == (None, 83.5)
+        assert enqueue.call_args.args[2:4] == (None, 83.5)
+        assert enqueue.call_args.args[4]["ORIGINALITY_PERCENT"]["min_percent"] == 80
         enqueue.reset_mock()
         response = client.post(
             "/api/v1/jobs/", data={"originality_percent": "110"},
+            files={"file": ("work.docx", b"test document")},
+        )
+        assert response.status_code == 422
+        enqueue.assert_not_called()
+
+        response = client.post(
+            "/api/v1/jobs/", data={"preset": "gost_7_32_2017"},
+            files={"file": ("work.docx", b"test document")},
+        )
+        assert response.status_code == 201
+        assert enqueue.call_args.args[4]["MAIN_TEXT_FONT"]["minimum_size_pt"] == 12.0
+        assert enqueue.call_args.args[5] == "gost_7_32_2017"
+
+        enqueue.reset_mock()
+        response = client.post(
+            "/api/v1/jobs/", data={"profile_id": "1", "preset": "gost_7_32_2017"},
             files={"file": ("work.docx", b"test document")},
         )
         assert response.status_code == 422

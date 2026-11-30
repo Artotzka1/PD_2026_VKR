@@ -1,14 +1,16 @@
-"""Unit tests for bibliography validation rules (sources count, composition, cross-references)."""
+"""Unit tests for bibliography validation rules (sources count, composition, formatting, cross-references)."""
 
 import pytest
 
-from app.domain.dto.document import DocumentDTO, ParagraphDTO
+from app.domain.dto.document import DocumentDTO, ParagraphDTO, TableDTO
 from app.rule_engine.engine import RuleEngine
 from app.rule_engine.registry import RULE_REGISTRY
 from app.rule_engine.rules.bibliography.cross_references import CrossReferencesRule
 from app.rule_engine.rules.bibliography.sources_count import SourcesCountRule
+from app.rule_engine.rules.bibliography.sources_format import SourcesFormatRule
 from app.rule_engine.rules.bibliography.utils import (
     extract_sources,
+    is_foreign_source_text,
     parse_bracket_content,
     split_document_by_bibliography,
 )
@@ -59,14 +61,35 @@ def test_parse_bracket_content():
     assert parse_bracket_content("10—13") == {10, 11, 12, 13}
     assert parse_bracket_content("20–22") == {20, 21, 22}
 
-    # Citations with page numbers
+    # Citations with page numbers (both Cyrillic 'с' and Latin 'c')
     assert parse_bracket_content("10, с. 15") == {10}
+    assert parse_bracket_content("10, c. 15") == {10}
     assert parse_bracket_content("12, стр. 45-48") == {12}
     assert parse_bracket_content("14, p. 100") == {14}
 
     # Empty or non-number
     assert parse_bracket_content("") == set()
     assert parse_bracket_content("не число") == set()
+
+
+def test_is_foreign_source_detection():
+    """Verify that Russian sources with URLs or IT terms are not falsely counted as foreign literature."""
+    # Russian source with IT terms and English URL - MUST be considered Russian (not foreign)
+    ru_source_with_url = (
+        "Иванов И. И. Разработка веб-приложений на FastAPI и React. URL: https://habr.com/ru/123/ (дата обращения: 01.02.2025)."
+    )
+    assert is_foreign_source_text(ru_source_with_url) is False
+
+    # Standard Russian monograph
+    ru_monograph = "Петров А. С. Теория алгоритмов. — М.: Наука, 2020. — 350 с."
+    assert is_foreign_source_text(ru_monograph) is False
+
+    # Legitimate foreign literature
+    en_book = "Tanenbaum A. S., Bos H. Modern Operating Systems. 4th ed. Pearson, 2015. 1136 p."
+    assert is_foreign_source_text(en_book) is True
+
+    en_article = "Gamma E., Helm R. Design Patterns: Elements of Reusable Object-Oriented Software. Addison-Wesley, 1994."
+    assert is_foreign_source_text(en_article) is True
 
 
 def test_split_document_by_bibliography_and_appendices():
@@ -170,6 +193,26 @@ def test_sources_count_missing_access_date_in_electronic_source():
     assert "[10]" in v.message
 
 
+def test_sources_count_supports_square_bracket_and_english_access_dates():
+    """Verify that '[дата обращения: ...]' and '(date of access: ...)' are both accepted."""
+    paragraphs: list[ParagraphDTO] = [
+        ParagraphDTO(text="СПИСОК ИСТОЧНИКОВ", style_name="Heading 1", is_heading=True)
+    ]
+    for i in range(1, 51):
+        if i <= 5:
+            text = f"{i}. Gamma E. Design Patterns. Addison-Wesley, 1994. URL: https://example.com/ (date of access: 01.02.2025)."
+        elif i <= 10:
+            text = f"{i}. Документация. URL: https://example.ru/ [дата обращения: 15.01.2025]."
+        else:
+            text = f"{i}. Иванов И. И. Монография {i}. — М.: Наука, 2021. — 200 с."
+        paragraphs.append(ParagraphDTO(text=text, style_name="Normal"))
+
+    doc = DocumentDTO(paragraphs=paragraphs)
+    rule = SourcesCountRule()
+    violations = rule.check(doc, {})
+    assert len(violations) == 0
+
+
 def test_sources_count_low_foreign_percent():
     """Test bibliography with 0 foreign sources violating min_foreign_percent."""
     paragraphs: list[ParagraphDTO] = [
@@ -193,7 +236,69 @@ def test_sources_count_low_foreign_percent():
 
 
 # ==========================================
-# 3. Tests for CrossReferencesRule (CROSS_REFERENCES)
+# 3. Tests for SourcesFormatRule (SOURCES_FORMAT)
+# ==========================================
+
+
+def test_sources_format_rule_registered():
+    """Verify that SourcesFormatRule is registered in RULE_REGISTRY with SOURCES_FORMAT."""
+    assert "SOURCES_FORMAT" in RULE_REGISTRY
+    assert RULE_REGISTRY["SOURCES_FORMAT"] is SourcesFormatRule
+    assert SourcesFormatRule.rule_id == "SOURCES_FORMAT"
+
+
+def test_sources_format_sequential_valid():
+    """Test correctly formatted and sequentially numbered bibliography produces 0 errors."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(text="СПИСОК ИСТОЧНИКОВ", style_name="Heading 1", is_heading=True),
+            ParagraphDTO(text="1. Иванов И. И. Архитектура программных систем. — М.: Мир, 2021. — 300 с.", style_name="Normal"),
+            ParagraphDTO(text="2. Петров П. П. Базы данных. — СПб.: БХВ, 2022. — 450 с.", style_name="Normal"),
+            ParagraphDTO(text="3. Smith J. Software Engineering. London: Springer, 2023. 250 p.", style_name="Normal"),
+        ]
+    )
+    rule = SourcesFormatRule()
+    violations = rule.check(doc, {})
+    # Only errors are critical for structure
+    errors = [v for v in violations if v.severity == "ERROR"]
+    assert len(errors) == 0
+
+
+def test_sources_format_missing_and_duplicate_numbers():
+    """Test jump in numbering (1 -> 3) and duplicate numbering (3 and 3)."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(text="СПИСОК ЛИТЕРАТУРЫ", style_name="Heading 1", is_heading=True),
+            ParagraphDTO(text="1. Иванов И. И. Книга 1. — М., 2020. — 100 с.", style_name="Normal"),
+            # Skipped number 2 -> jumps straight to 3!
+            ParagraphDTO(text="3. Петров П. П. Книга 2. — М., 2021. — 200 с.", style_name="Normal"),
+            # Duplicate number 3!
+            ParagraphDTO(text="3. Сидоров С. С. Книга 3. — М., 2022. — 300 с.", style_name="Normal"),
+        ]
+    )
+    rule = SourcesFormatRule()
+    violations = rule.check(doc, {})
+
+    error_messages = [v.message for v in violations if v.severity == "ERROR"]
+    assert any("Нарушена последовательность" in m for m in error_messages)
+    assert any("Дублирование номера" in m for m in error_messages)
+
+
+def test_sources_format_short_placeholder_entry():
+    """Test placeholder or incomplete entry (less than 15 characters)."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(text="СПИСОК ИСТОЧНИКОВ", style_name="Heading 1", is_heading=True),
+            ParagraphDTO(text="1. Ссылка", style_name="Normal"),
+        ]
+    )
+    rule = SourcesFormatRule()
+    violations = rule.check(doc, {})
+    assert any("неполное описание" in v.message for v in violations)
+
+
+# ==========================================
+# 4. Tests for CrossReferencesRule (CROSS_REFERENCES)
 # ==========================================
 
 
@@ -214,6 +319,31 @@ def test_cross_references_valid():
             ParagraphDTO(text="2. Источник 2", style_name="Normal"),
             ParagraphDTO(text="3. Источник 3", style_name="Normal"),
         ]
+    )
+    rule = CrossReferencesRule()
+    violations = rule.check(doc, {})
+    assert len(violations) == 0
+
+
+def test_cross_references_inside_tables():
+    """Verify that citations placed inside TableDTO are successfully detected."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(text="Основной текст работы.", style_name="Normal"),
+            ParagraphDTO(text="СПИСОК ЛИТЕРАТУРЫ", style_name="Heading 1", is_heading=True),
+            ParagraphDTO(text="1. Источник 1", style_name="Normal"),
+            ParagraphDTO(text="2. Источник 2", style_name="Normal"),
+        ],
+        tables=[
+            TableDTO(
+                rows_count=2,
+                cols_count=2,
+                text_content=[
+                    ["Метод", "Ссылка на работу"],
+                    ["Метод А", "Описан в источнике [1], развитие в [2]"],
+                ],
+            )
+        ],
     )
     rule = CrossReferencesRule()
     violations = rule.check(doc, {})
@@ -260,7 +390,7 @@ def test_cross_references_unreferenced_source():
 
 
 # ==========================================
-# 4. Integration Test with RuleEngine
+# 5. Integration Test with RuleEngine
 # ==========================================
 
 
@@ -268,6 +398,7 @@ def test_rule_engine_runs_bibliography_rules():
     """Verify that RuleEngine runs all bibliography rules together."""
     config = {
         "SOURCES_COUNT": {"enabled": True, "min_count": 5},
+        "SOURCES_FORMAT": {"enabled": True},
         "CROSS_REFERENCES": {"enabled": True},
     }
     engine = RuleEngine(config)
@@ -276,7 +407,7 @@ def test_rule_engine_runs_bibliography_rules():
         paragraphs=[
             ParagraphDTO(text="Текст с цитированием [1, 99].", style_name="Normal"),
             ParagraphDTO(text="СПИСОК ЛИТЕРАТУРЫ", style_name="Heading 1", is_heading=True),
-            ParagraphDTO(text="1. Источник 1", style_name="Normal"),
+            ParagraphDTO(text="1. Источник 1. — М., 2021. — 100 с.", style_name="Normal"),
         ]
     )
     violations = engine.run(doc)

@@ -28,8 +28,8 @@ def test_lists_format_base_level_valid():
     doc = DocumentDTO(
         paragraphs=[
             ParagraphDTO(text="Обычный абзац текста.", style_name="Normal", list_level=None),
-            ParagraphDTO(text="Первый пункт списка.", style_name="List Bullet", list_level=0),
-            ParagraphDTO(text="Второй пункт списка.", style_name="List Bullet", list_level=0),
+            ParagraphDTO(text="первый пункт списка;", style_name="List Bullet", list_level=0),
+            ParagraphDTO(text="второй пункт списка.", style_name="List Bullet", list_level=0),
         ]
     )
     rule = ListsFormatRule()
@@ -41,19 +41,77 @@ def test_lists_format_nested_level_error():
     """Test nested multi-level list (list_level=1) triggering ERROR violation."""
     doc = DocumentDTO(
         paragraphs=[
-            ParagraphDTO(text="Пункт 1", style_name="List Bullet", list_level=0),
-            ParagraphDTO(text="Подпункт 1.1 (вложенный список)", style_name="List Bullet", list_level=1),
+            ParagraphDTO(text="первый пункт;", style_name="List Bullet", list_level=0),
+            ParagraphDTO(text="подпункт 1.1 (вложенный список)", style_name="List Bullet", list_level=1),
         ]
     )
     rule = ListsFormatRule()
     violations = rule.check(doc, {})
 
-    assert len(violations) == 1
-    v = violations[0]
+    # Должно быть ровно 1 нарушение — многоуровневый список
+    nested_errors = [v for v in violations if "Многоуровневые" in v.message]
+    assert len(nested_errors) == 1
+    v = nested_errors[0]
     assert v.rule_id == "LISTS_FORMAT"
     assert v.severity == "ERROR"
     assert "Многоуровневые списки не допускаются" in v.message
     assert v.location.paragraph_index == 1
+
+
+def test_lists_format_lowercase_start():
+    """Test list item starting with uppercase triggers WARNING."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(text="Первый пункт;", style_name="List Bullet", list_level=0),
+            ParagraphDTO(text="второй пункт.", style_name="List Bullet", list_level=0),
+        ]
+    )
+    rule = ListsFormatRule()
+    violations = rule.check(doc, {})
+    uppercase_warnings = [v for v in violations if "строчной буквы" in v.message]
+    assert len(uppercase_warnings) == 1
+
+
+def test_lists_format_semicolon_end():
+    """Test list items ending with semicolon except last item."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(text="первый пункт;", style_name="List Bullet", list_level=0),
+            ParagraphDTO(text="второй пункт.", style_name="List Bullet", list_level=0),
+        ]
+    )
+    rule = ListsFormatRule()
+    violations = rule.check(doc, {})
+    punctuation_warnings = [v for v in violations if "точкой с запятой" in v.message or "точкой" in v.message]
+    assert len(punctuation_warnings) == 0
+
+
+def test_lists_format_missing_semicolon():
+    """Test list item without semicolon triggers WARNING."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(text="первый пункт", style_name="List Bullet", list_level=0),
+            ParagraphDTO(text="второй пункт.", style_name="List Bullet", list_level=0),
+        ]
+    )
+    rule = ListsFormatRule()
+    violations = rule.check(doc, {})
+    semicolon_warnings = [v for v in violations if "точкой с запятой" in v.message]
+    assert len(semicolon_warnings) == 1
+
+
+def test_lists_format_last_item_period():
+    """Test last list item without period triggers WARNING."""
+    doc = DocumentDTO(
+        paragraphs=[
+            ParagraphDTO(text="первый пункт;", style_name="List Bullet", list_level=0),
+            ParagraphDTO(text="второй пункт", style_name="List Bullet", list_level=0),
+        ]
+    )
+    rule = ListsFormatRule()
+    violations = rule.check(doc, {})
+    period_warnings = [v for v in violations if "последний пункт" in v.message.lower() and "точкой" in v.message]
+    assert len(period_warnings) == 1
 
 
 # ==========================================

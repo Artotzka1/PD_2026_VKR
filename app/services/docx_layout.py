@@ -1,10 +1,12 @@
-"""Read layout evidence without changing the shared DOCX extractor contract."""
+"""Read layout evidence from the same Word blocks used by the DOCX extractor."""
 
 from docx import Document
 from docx.enum.section import WD_SECTION_START
 from docx.oxml.ns import qn
+from docx.text.paragraph import Paragraph
 from docx.text.run import Run
 
+from app.adapters.extractors.docx.document_parser import iter_body_blocks
 from app.adapters.extractors.docx.styles_xml import safe_xpath
 from app.domain.dto.document import DocumentDTO
 from app.domain.dto.document_layout import DocumentWithLayout, ParagraphLayout
@@ -119,15 +121,13 @@ def add_docx_layout(doc: DocumentDTO, file_path: str) -> DocumentWithLayout:
     section_index = 0
     index = 0
     in_body = False
-    paragraphs = iter(source.paragraphs)
-
-    for block_index, block in enumerate(source.element.body):
+    for block_index, block in enumerate(iter_body_blocks(source)):
         if block.tag == qn("w:sectPr"):
             continue
         is_paragraph = block.tag == qn("w:p")
         has_section_break = False
         if is_paragraph:
-            paragraph = next(paragraphs)
+            paragraph = Paragraph(block, source._body)
             styles = list(_style_chain(paragraph.style))
             properties = [block, *styles, *default_paragraph]
             if _is_on(_property(properties, "./w:pPr/w:pageBreakBefore")) and (index or pages["explicit"] > 1):

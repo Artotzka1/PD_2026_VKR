@@ -23,6 +23,8 @@ rules:
     l1_expected_alignment: "CENTER"
     l2_allowed_alignments: ["LEFT"]
     abbreviations_severity: "WARNING"
+  SECTIONS_NEW_PAGE:
+    enabled: true
   REQUIRED_SECTIONS:
     enabled: true
   CHAPTERS_COUNT:
@@ -30,6 +32,8 @@ rules:
     min_chapters: 3
   TOC_MATCHING:
     enabled: true
+    require_introduction_entry: true
+    forbidden_titles: ["Титульный лист", "Задание", "Аннотация", "Содержание", "Оглавление"]
   FIGURES_FORMAT:
     enabled: true
   TABLES_FORMAT:
@@ -44,6 +48,8 @@ rules:
     min_count: 50
     min_foreign_percent: 5.0
     max_electronic_percent: 50.0
+  SOURCES_FORMAT:
+    enabled: true
   CROSS_REFERENCES:
     enabled: true
   LISTS_FORMAT:
@@ -52,6 +58,10 @@ rules:
     enabled: true
   FORBIDDEN_ANGLICISMS:
     enabled: true
+    check_tables: true
+    allowed_terms: []
+    word_forms:
+      бэкенд: [бэкенда, бэкенду, бэкендом, бэкенде, бэкенды, бэкендов, бэкендам, бэкендами, бэкендах]
   HEADINGS_SPACING:
     enabled: true
     max_gap_mm: 15

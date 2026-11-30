@@ -24,7 +24,8 @@ class MainTextFontRule(BaseRule):
         """
         expected_size_pt = float(params.get("expected_size_pt", 14.0))
         tolerance_pt = float(params.get("tolerance_pt", 0.5))
-        _expected_font_name = str(params.get("expected_font_name", "Times New Roman"))
+        expected_font_name = params.get("expected_font_name")
+        minimum_size = float(params["minimum_size_pt"]) if "minimum_size_pt" in params else None
         assignment_size_pt = params.get("technical_assignment_size_pt")
         assignment_paragraphs = set()
         if assignment_size_pt is not None:
@@ -44,14 +45,33 @@ class MainTextFontRule(BaseRule):
                 continue
 
             seen_sizes_in_p: set[float] = set()
+            seen_fonts: set[str] = set()
             allowed_sizes = (expected_size_pt, assignment_size_pt) if i in assignment_paragraphs else (expected_size_pt,)
-            expected_label = " или ".join(f"{size:.1f} пт" for size in allowed_sizes)
+            expected_label = (
+                f"не менее {minimum_size:g} пт" if minimum_size is not None
+                else " или ".join(f"{size:.1f} пт" for size in allowed_sizes)
+            )
 
             for run in p.runs:
+                if not run.text.strip():
+                    continue
+                font = run.font_name
+                if expected_font_name and font and font.casefold() != expected_font_name.casefold():
+                    if font.casefold() not in seen_fonts:
+                        seen_fonts.add(font.casefold())
+                        violations.append(ViolationDTO(
+                            self.rule_id, f"Обнаружена гарнитура «{font}». Требуется «{expected_font_name}».",
+                            LocationDTO(paragraph_index=i, snippet=p.text.strip()[:60]),
+                            severity="ERROR", actual_value=font, expected_value=expected_font_name,
+                        ))
                 if run.font_size_pt is None:
                     continue
 
-                if all(abs(run.font_size_pt - size) > tolerance_pt for size in allowed_sizes):
+                invalid_size = (
+                    run.font_size_pt < minimum_size if minimum_size is not None
+                    else all(abs(run.font_size_pt - size) > tolerance_pt for size in allowed_sizes)
+                )
+                if invalid_size:
                     size_key = round(run.font_size_pt, 1)
                     if size_key not in seen_sizes_in_p:
                         seen_sizes_in_p.add(size_key)
