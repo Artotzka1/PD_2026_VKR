@@ -21,4 +21,4 @@ class ViolationDTO:
     severity: str = "WARNING"
     actual_value: str | None = None
     expected_value: str | None = None
-
+    check_status: str = "violation"

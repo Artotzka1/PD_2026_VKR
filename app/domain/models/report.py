@@ -40,7 +40,7 @@ class Report(Base):
         default=0,
         nullable=False,
     )
-    violations: Mapped[List[Dict[str, Any]]] = mapped_column(
+    violations: Mapped[Dict[str, Any] | List[Dict[str, Any]]] = mapped_column(
         JSONB,
         default=list,
         nullable=False,
@@ -50,4 +50,3 @@ class Report(Base):
         "Job",
         back_populates="report",
     )
-

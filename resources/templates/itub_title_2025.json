@@ -1,0 +1,137 @@
+{
+  "name": "Титульный лист ИТУБ 2025",
+  "version": "2025",
+  "confirmed": true,
+  "end_anchors": [
+    "ЗАДАНИЕ НА ВЫПУСКНУЮ КВАЛИФИКАЦИОННУЮ РАБОТУ",
+    "АННОТАЦИЯ",
+    "СОДЕРЖАНИЕ",
+    "ВВЕДЕНИЕ"
+  ],
+  "elements": [
+    {
+      "text": "Министерство науки и высшего образования",
+      "match": "contains",
+      "alignment": "CENTER",
+      "font_size_pt": 14.0,
+      "font_name": "Times New Roman"
+    },
+    {
+      "text": "Федеральное государственное автономное образовательное учреждение высшего образования",
+      "match": "contains",
+      "alignment": "CENTER",
+      "font_name": "Times New Roman",
+      "font_size_pt": 14.0
+    },
+    {
+      "text": "МОСКОВСКИЙ ПОЛИТЕХНИЧЕСКИЙ УНИВЕРСИТЕТ",
+      "match": "contains",
+      "alignment": "CENTER",
+      "font_size_pt": 14.0,
+      "font_name": "Times New Roman"
+    },
+    {
+      "text": "(МОСКОВСКИЙ ПОЛИТЕХ)",
+      "match": "contains",
+      "alignment": "CENTER",
+      "font_name": "Times New Roman",
+      "font_size_pt": 14.0
+    },
+    {
+      "text": "ДОПУЩЕНА К ЗАЩИТЕ",
+      "match": "contains",
+      "alignment": "LEFT",
+      "font_size_pt": 14.0,
+      "font_name": "Times New Roman"
+    },
+    {
+      "text": "Заведующий кафедрой",
+      "match": "contains",
+      "alignment": "LEFT",
+      "font_name": "Times New Roman",
+      "font_size_pt": 14.0
+    },
+    {
+      "text": "Руководитель образовательной программы",
+      "match": "contains",
+      "alignment": null,
+      "font_name": "Times New Roman",
+      "font_size_pt": 14.0
+    },
+    {
+      "text": "Выпускная квалификационная работа",
+      "match": "contains",
+      "alignment": "CENTER",
+      "font_size_pt": 14.0,
+      "font_name": "Times New Roman"
+    },
+    {
+      "text": "по направлению",
+      "match": "contains",
+      "alignment": "CENTER",
+      "font_size_pt": 14.0,
+      "font_name": "Times New Roman"
+    },
+    {
+      "text": "Образовательная программа",
+      "match": "contains",
+      "alignment": "CENTER",
+      "font_size_pt": 14.0,
+      "font_name": "Times New Roman"
+    },
+    {
+      "text": "Студент:",
+      "match": "contains",
+      "alignment": "CENTER",
+      "font_size_pt": 14.0,
+      "font_name": "Times New Roman"
+    },
+    {
+      "text": "Руководитель ВКР:",
+      "match": "contains",
+      "alignment": "CENTER",
+      "font_size_pt": 14.0,
+      "font_name": "Times New Roman"
+    },
+    {
+      "text": "Москва",
+      "match": "contains",
+      "alignment": "CENTER",
+      "font_size_pt": 14.0,
+      "font_name": "Times New Roman"
+    }
+  ],
+  "require_order": true,
+  "fields": {
+    "thesis_title": {
+      "anchor": "Выпускная квалификационная работа",
+      "direction": "before",
+      "max_blocks": 1,
+      "value_type": "text"
+    },
+    "student_name": {
+      "anchor": "Студент:",
+      "direction": "same",
+      "max_blocks": 3,
+      "value_type": "person"
+    },
+    "supervisor_name": {
+      "anchor": "Руководитель ВКР:",
+      "direction": "same",
+      "max_blocks": 3,
+      "value_type": "person"
+    },
+    "supervisor_degree": {
+      "anchor": "Руководитель ВКР:",
+      "direction": "same",
+      "max_blocks": 3,
+      "value_type": "degree"
+    },
+    "supervisor_rank": {
+      "anchor": "Руководитель ВКР:",
+      "direction": "same",
+      "max_blocks": 3,
+      "value_type": "rank"
+    }
+  }
+}

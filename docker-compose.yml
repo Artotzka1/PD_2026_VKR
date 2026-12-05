@@ -20,6 +20,7 @@ services:
       - CELERY_BROKER_URL=redis://redis:6379/1
       - CELERY_RESULT_BACKEND=redis://redis:6379/1
       - GOTENBERG_URL=http://gotenberg:3000
+      - LANGUAGETOOL_URL=http://languagetool:8010
       - MAX_FILE_SIZE_MB=50
       - TEMP_STORAGE_PATH=/tmp/vkr_storage
     depends_on:
@@ -47,6 +48,7 @@ services:
       - CELERY_BROKER_URL=redis://redis:6379/1
       - CELERY_RESULT_BACKEND=redis://redis:6379/1
       - GOTENBERG_URL=http://gotenberg:3000
+      - LANGUAGETOOL_URL=http://languagetool:8010
       - MAX_FILE_SIZE_MB=50
       - TEMP_STORAGE_PATH=/tmp/vkr_storage
     depends_on:
@@ -88,6 +90,11 @@ services:
   gotenberg:
     image: gotenberg/gotenberg:8
     container_name: vkr_gotenberg
+
+  languagetool:
+    build:
+      context: docker/languagetool
+    mem_limit: 1g
 
 volumes:
   postgres_data:

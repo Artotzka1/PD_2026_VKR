@@ -35,6 +35,7 @@ def check_document(tmp_path):
         rules = {rule_id: preset[rule_id] for rule_id in rule_ids}
         *_, violations, _ = ValidationPipeline().process_file(str(path), rules, originality_percent)
         return violations
+
     return check
 
 
@@ -59,10 +60,13 @@ def test_heading_spacing_and_styles(check_document):
 
 
 @pytest.mark.parametrize("rule_id", ["AI_GENERATION_CHECK", "PARAGRAPH_INDENT"])
-@pytest.mark.parametrize(("work_title", "style"), [
-    ("ОТЧЕТ ПО ЛАБОРАТОРНОЙ РАБОТЕ №4", "Normal"),
-    ("ВЫПУСКНАЯ КВАЛИФИКАЦИОННАЯ РАБОТА", "Heading 1"),
-])
+@pytest.mark.parametrize(
+    ("work_title", "style"),
+    [
+        ("ОТЧЕТ ПО ЛАБОРАТОРНОЙ РАБОТЕ №4", "Normal"),
+        ("ВЫПУСКНАЯ КВАЛИФИКАЦИОННАЯ РАБОТА", "Heading 1"),
+    ],
+)
 def test_cover_is_skipped_but_body_is_checked(check_document, rule_id, work_title, style):
     doc = Document()
     for text, paragraph_style in (
@@ -139,7 +143,8 @@ def test_orphan_lines_honour_styles_and_explicit_breaks(check_document):
     text.paragraph_format.widow_control = False
     violations = check_document(doc, "ORPHAN_LINES")
     assert [(v["severity"], v["location"]["paragraph_index"]) for v in violations] == [
-        ("ERROR", 0), ("WARNING", 1),
+        ("ERROR", 0),
+        ("WARNING", 1),
     ]
 
 
@@ -157,16 +162,14 @@ def test_technical_assignment_uses_12pt_only_in_its_appendix(check_document):
     doc.add_paragraph("Описание листинга").runs[0].font.size = Pt(12)
     violations = check_document(doc, "APPENDICES_FORMAT", "MAIN_TEXT_FONT")
     assert [(v["rule_id"], v["location"]["paragraph_index"]) for v in violations] == [
-        ("MAIN_TEXT_FONT", 3), ("MAIN_TEXT_FONT", 8),
+        ("MAIN_TEXT_FONT", 3),
+        ("MAIN_TEXT_FONT", 8),
     ]
 
     doc.add_paragraph("Данные ТЗ").runs[0].font.size = Pt(14)
     doc.paragraphs[2].text = "ТЕХНИЧЕСКОЕ ЗАДАНИЕ"
     violations = check_document(doc, "APPENDICES_FORMAT")
-    assert any(
-        v["location"]["paragraph_index"] == 2 and "разместить" in v["message"]
-        for v in violations
-    )
+    assert any(v["location"]["paragraph_index"] == 2 and "разместить" in v["message"] for v in violations)
 
 
 @pytest.mark.parametrize(("pages", "within_range"), [(69, False), (70, True), (80, True), (81, False)])
@@ -237,14 +240,18 @@ def test_missing_references_are_reported_without_guessing_provenance(check_docum
     doc.add_paragraph("1. Публикация «Пример оформления записи».")
     violations = check_document(doc, "AI_GENERATION_CHECK")
     assert [(v["severity"], v["location"]["paragraph_index"]) for v in violations] == [
-        ("WARNING", 4), ("WARNING", 6),
+        ("WARNING", 4),
+        ("WARNING", 6),
     ]
 
 
-@pytest.mark.parametrize("mention", [
-    "Приложение А содержит чертежи.",
-    "Литература по этой теме подробно описывает метод.",
-])
+@pytest.mark.parametrize(
+    "mention",
+    [
+        "Приложение А содержит чертежи.",
+        "Литература по этой теме подробно описывает метод.",
+    ],
+)
 def test_body_mentions_do_not_end_citation_checks(check_document, mention):
     doc = Document()
     doc.add_heading("ВВЕДЕНИЕ", level=1)
@@ -267,6 +274,11 @@ def test_certificate_score_belongs_to_the_upload(tmp_path):
 
 
 def test_upload_forwards_originality_and_rejects_out_of_range(tmp_path, monkeypatch):
+    from io import BytesIO
+
+    document_stream = BytesIO()
+    Document().save(document_stream)
+    document_bytes = document_stream.getvalue()
     mock_db = AsyncMock()
     mock_db.add = MagicMock()
 
@@ -280,8 +292,9 @@ def test_upload_forwards_originality_and_rejects_out_of_range(tmp_path, monkeypa
     client = TestClient(app)
     with patch.object(jobs.validate_vkr, "delay") as enqueue:
         response = client.post(
-            "/api/v1/jobs/", data={"originality_percent": "83.5"},
-            files={"file": ("work.docx", b"test document")},
+            "/api/v1/jobs/",
+            data={"originality_percent": "83.5"},
+            files={"file": ("work.docx", document_bytes)},
         )
         assert response.status_code == 201
         assert enqueue.call_args.args[0] == response.json()["job_id"]
@@ -289,15 +302,17 @@ def test_upload_forwards_originality_and_rejects_out_of_range(tmp_path, monkeypa
         assert enqueue.call_args.args[4]["ORIGINALITY_PERCENT"]["min_percent"] == 80
         enqueue.reset_mock()
         response = client.post(
-            "/api/v1/jobs/", data={"originality_percent": "110"},
-            files={"file": ("work.docx", b"test document")},
+            "/api/v1/jobs/",
+            data={"originality_percent": "110"},
+            files={"file": ("work.docx", document_bytes)},
         )
         assert response.status_code == 422
         enqueue.assert_not_called()
 
         response = client.post(
-            "/api/v1/jobs/", data={"preset": "gost_7_32_2017"},
-            files={"file": ("work.docx", b"test document")},
+            "/api/v1/jobs/",
+            data={"preset": "gost_7_32_2017"},
+            files={"file": ("work.docx", document_bytes)},
         )
         assert response.status_code == 201
         assert enqueue.call_args.args[4]["MAIN_TEXT_FONT"]["minimum_size_pt"] == 12.0
@@ -305,8 +320,9 @@ def test_upload_forwards_originality_and_rejects_out_of_range(tmp_path, monkeypa
 
         enqueue.reset_mock()
         response = client.post(
-            "/api/v1/jobs/", data={"profile_id": "1", "preset": "gost_7_32_2017"},
-            files={"file": ("work.docx", b"test document")},
+            "/api/v1/jobs/",
+            data={"profile_id": "1", "preset": "gost_7_32_2017"},
+            files={"file": ("work.docx", document_bytes)},
         )
         assert response.status_code == 422
         enqueue.assert_not_called()

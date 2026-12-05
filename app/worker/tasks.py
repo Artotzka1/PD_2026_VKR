@@ -50,8 +50,13 @@ async def _async_fail_job(job_id: str, error_message: str) -> None:
 
 
 async def _async_process_job(
-    job_id: str, file_path: str, profile_id: int | None = None, originality_percent: float | None = None,
-    profile_config: dict | None = None, preset: str | None = None,
+    job_id: str,
+    file_path: str,
+    profile_id: int | None = None,
+    originality_percent: float | None = None,
+    profile_config: dict | None = None,
+    preset: str | None = None,
+    reference_data: dict | None = None,
 ) -> None:
     """Executes the validation workflow inside an async database session."""
     job_uuid = uuid.UUID(job_id)
@@ -83,16 +88,21 @@ async def _async_process_job(
             file_path=file_path,
             profile_config=profile_config,
             originality_percent=originality_percent,
+            reference_data=reference_data,
         )
 
         # 4. Create or update Report record with payload containing violations and document stats
         violations_payload = {
             "items": violations_json,
             "stats": stats,
+            "checks": pipeline.check_results,
+            "is_complete": pipeline.is_complete,
+            "reference": reference_data or {},
             "profile": {
                 "profile_id": effective_profile_id,
                 "preset": (preset or "department_vkr_2025") if effective_profile_id is None else None,
                 "rules": profile_config,
+                "templates": pipeline.applied_templates,
             },
         }
 
@@ -119,13 +129,20 @@ async def _async_process_job(
         # 5. Mark Job as COMPLETED
         job.status = "COMPLETED"
         await session.commit()
-        logger.info(f"Job {job_id} set to COMPLETED (valid={is_valid}, errors={total_errors}, warnings={total_warnings})")
+        logger.info(
+            f"Job {job_id} set to COMPLETED (valid={is_valid}, errors={total_errors}, warnings={total_warnings})"
+        )
 
 
 @celery_app.task(name="validate_vkr")
 def validate_vkr(
-    job_id: str, file_path: str, profile_id: int | None = None, originality_percent: float | None = None,
-    profile_config: dict | None = None, preset: str | None = None,
+    job_id: str,
+    file_path: str,
+    profile_id: int | None = None,
+    originality_percent: float | None = None,
+    profile_config: dict | None = None,
+    preset: str | None = None,
+    reference_data: dict | None = None,
 ) -> dict:
     """
     Celery task orchestrating end-to-end VKR validation pipeline.
@@ -141,7 +158,11 @@ def validate_vkr(
     """
     logger.info(f"Celery task validate_vkr started for job {job_id}, file: {file_path}")
     try:
-        asyncio.run(_async_process_job(job_id, file_path, profile_id, originality_percent, profile_config, preset))
+        asyncio.run(
+            _async_process_job(
+                job_id, file_path, profile_id, originality_percent, profile_config, preset, reference_data
+            )
+        )
         logger.info(f"Validation successfully completed for job {job_id}")
         return {"job_id": job_id, "status": "COMPLETED"}
     except Exception as exc:

@@ -1,4 +1,4 @@
-profile_name: "Кафедра ИТ — Нормоконтроль 2025"
+profile_name: Кафедра ИТ — Нормоконтроль 2025
 rules:
   PARAGRAPH_INDENT:
     enabled: true
@@ -12,7 +12,7 @@ rules:
     bottom_mm: 20.0
   MAIN_TEXT_FONT:
     enabled: true
-    expected_font_name: "Times New Roman"
+    expected_font_name: Times New Roman
     expected_size_pt: 14.0
     technical_assignment_size_pt: 12.0
   HEADINGS_FORMAT:
@@ -20,9 +20,10 @@ rules:
     l1_max_indent_mm: 1.0
     l2_expected_indent_mm: 12.5
     l2_indent_tolerance_mm: 1.5
-    l1_expected_alignment: "CENTER"
-    l2_allowed_alignments: ["LEFT"]
-    abbreviations_severity: "WARNING"
+    l1_expected_alignment: CENTER
+    l2_allowed_alignments:
+    - LEFT
+    abbreviations_severity: WARNING
   SECTIONS_NEW_PAGE:
     enabled: true
   REQUIRED_SECTIONS:
@@ -33,7 +34,7 @@ rules:
   TOC_MATCHING:
     enabled: true
     require_introduction_entry: true
-    forbidden_titles: ["Титульный лист", "Задание", "Аннотация", "Содержание", "Оглавление"]
+    forbidden_titles: []
   FIGURES_FORMAT:
     enabled: true
   TABLES_FORMAT:
@@ -61,7 +62,17 @@ rules:
     check_tables: true
     allowed_terms: []
     word_forms:
-      бэкенд: [бэкенда, бэкенду, бэкендом, бэкенде, бэкенды, бэкендов, бэкендам, бэкендами, бэкендах]
+      бэкенд:
+      - бэкенда
+      - бэкенду
+      - бэкендом
+      - бэкенде
+      - бэкенды
+      - бэкендов
+      - бэкендам
+      - бэкендами
+      - бэкендах
+    check_images: true
   HEADINGS_SPACING:
     enabled: true
     max_gap_mm: 15
@@ -76,3 +87,57 @@ rules:
     min_percent: 80
   AI_GENERATION_CHECK:
     enabled: true
+  TITLE_PAGE_THEME:
+    enabled: true
+  STUDENT_NAME:
+    enabled: true
+  SUPERVISOR_DETAILS:
+    enabled: true
+    aliases:
+      к.т.н.: кандидат технических наук
+      к. т. н.: кандидат технических наук
+      канд. техн. наук: кандидат технических наук
+      д.т.н.: доктор технических наук
+      д. т. н.: доктор технических наук
+      д-р техн. наук: доктор технических наук
+  TITLE_TEMPLATE:
+    enabled: true
+    template_id: itub_title_2025
+  ASSIGNMENT_TEMPLATE:
+    enabled: true
+    template_id: itub_assignment_2025
+  RUSSIAN_LANGUAGE:
+    enabled: true
+    categories:
+    - TYPOS
+    - PUNCTUATION
+    - GRAMMAR
+    - CASING
+    allowed_terms:
+    - PostgreSQL
+    - Python
+    - FastAPI
+    - Cisco
+    - VLAN
+    - OSPF
+    disabled_rules: []
+    forbidden_expressions: {}
+  ANNOTATION_PAGE:
+    enabled: true
+    headings:
+    - АННОТАЦИЯ
+    required_pages: 1
+    separate_page: true
+  TOC_CONTENT:
+    enabled: true
+    headings:
+    - СОДЕРЖАНИЕ
+    forbidden_titles:
+    - Титульный лист
+    - Задание
+    - Аннотация
+    - Содержание
+  TOC_PAGES:
+    enabled: true
+    headings:
+    - СОДЕРЖАНИЕ

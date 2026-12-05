@@ -1,9 +1,11 @@
 from dataclasses import dataclass, field
+from app.domain.dto.inspection import InspectionEvidence
 
 
 @dataclass
 class RunDTO:
     """Represents a text run within a paragraph with specific inline formatting."""
+
     text: str
     is_bold: bool = False
     is_italic: bool = False
@@ -14,6 +16,7 @@ class RunDTO:
 @dataclass
 class ParagraphDTO:
     """Represents a paragraph in the document with structural and typographical properties."""
+
     text: str
     style_name: str
     alignment: str | None = None
@@ -30,6 +33,7 @@ class ParagraphDTO:
 @dataclass
 class TableDTO:
     """Represents a table structure and textual content extracted from the document."""
+
     rows_count: int
     cols_count: int
     text_content: list[list[str]] = field(default_factory=list)
@@ -46,6 +50,7 @@ class SectionMarginsDTO:
 @dataclass
 class DocumentDTO:
     """Represents the complete in-memory snapshot of an extracted document."""
+
     paragraphs: list[ParagraphDTO] = field(default_factory=list)
     tables: list[TableDTO] = field(default_factory=list)
     total_pages: int | None = None
@@ -55,3 +60,4 @@ class DocumentDTO:
     margin_top_mm: float | None = None
     margin_bottom_mm: float | None = None
     section_margins: list[SectionMarginsDTO] = field(default_factory=list)
+    inspection: InspectionEvidence | None = None

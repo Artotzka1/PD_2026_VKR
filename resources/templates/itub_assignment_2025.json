@@ -1,0 +1,130 @@
+{
+  "name": "Задание ИТУБ 2025",
+  "version": "2025",
+  "confirmed": true,
+  "start_anchor": "ЗАДАНИЕ НА ВЫПУСКНУЮ КВАЛИФИКАЦИОННУЮ РАБОТУ",
+  "end_anchors": [
+    "АННОТАЦИЯ",
+    "СОДЕРЖАНИЕ",
+    "ВВЕДЕНИЕ"
+  ],
+  "elements": [
+    {
+      "text": "МИНИСТЕРСТВО НАУКИ И ВЫСШЕГО ОБРАЗОВАНИЯ",
+      "match": "contains",
+      "alignment": "CENTER",
+      "font_name": "Times New Roman",
+      "font_size_pt": 14.0
+    },
+    {
+      "text": "РОССИЙСКОЙ ФЕДЕРАЦИИ",
+      "match": "contains",
+      "alignment": "CENTER",
+      "font_name": "Times New Roman",
+      "font_size_pt": 14.0
+    },
+    {
+      "text": "Федеральное государственное автономное образовательное учреждение высшего образования",
+      "match": "contains",
+      "alignment": "CENTER",
+      "font_name": "Times New Roman",
+      "font_size_pt": 14.0
+    },
+    {
+      "text": "«МОСКОВСКИЙ ПОЛИТЕХНИЧЕСКИЙ УНИВЕРСИТЕТ»",
+      "match": "contains",
+      "alignment": "CENTER",
+      "font_name": "Times New Roman",
+      "font_size_pt": 14.0
+    },
+    {
+      "text": "ЗАДАНИЕ НА ВЫПУСКНУЮ КВАЛИФИКАЦИОННУЮ РАБОТУ",
+      "match": "contains",
+      "alignment": "CENTER",
+      "font_size_pt": 14.0,
+      "font_name": "Times New Roman"
+    },
+    {
+      "text": "по направлению",
+      "match": "contains",
+      "alignment": "CENTER",
+      "font_size_pt": 14.0,
+      "font_name": "Times New Roman"
+    },
+    {
+      "text": "Образовательная программа",
+      "match": "contains",
+      "alignment": "CENTER",
+      "font_size_pt": 14.0,
+      "font_name": "Times New Roman"
+    },
+    {
+      "text": "ТЕМА ВКР",
+      "match": "contains",
+      "kind": "table"
+    },
+    {
+      "text": "ПРАКТИЧЕСКИЙ РЕЗУЛЬТАТ",
+      "match": "contains",
+      "kind": "table"
+    },
+    {
+      "text": "Назначение",
+      "match": "contains",
+      "kind": "table"
+    },
+    {
+      "text": "Основные функции",
+      "match": "contains",
+      "kind": "table"
+    },
+    {
+      "text": "Используемые технологии и платформы",
+      "match": "contains",
+      "kind": "table"
+    },
+    {
+      "text": "ПЛАН РАБОТЫ НАД ВКР",
+      "match": "contains",
+      "font_size_pt": 14.0,
+      "font_name": "Times New Roman"
+    },
+    {
+      "text": "ЗАДАЧИ",
+      "match": "contains",
+      "kind": "table"
+    },
+    {
+      "text": "НЕДЕЛИ",
+      "match": "contains",
+      "kind": "table"
+    },
+    {
+      "text": "РУКОВОДИТЕЛЬ ВКР:",
+      "match": "contains",
+      "font_size_pt": 12.0,
+      "font_name": "Times New Roman"
+    },
+    {
+      "text": "СТУДЕНТ:",
+      "match": "contains",
+      "font_size_pt": 12.0,
+      "font_name": "Times New Roman"
+    }
+  ],
+  "require_order": true,
+  "fields": {},
+  "tables": [
+    {
+      "anchor": "ТЕМА ВКР",
+      "min_rows": 5,
+      "min_columns": 2
+    },
+    {
+      "anchor": "НЕДЕЛИ",
+      "min_rows": 3,
+      "min_columns": 19
+    }
+  ],
+  "preceding_blocks": 4
+}

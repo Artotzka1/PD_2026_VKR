@@ -9,14 +9,31 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.models.profile import RuleProfile
 from app.rule_engine.registry import RULE_REGISTRY
+from app.api.schemas.profile import (
+    MetadataSettings,
+    TemplateSettings,
+    AnnotationSettings,
+    TocSettings,
+    LanguageSettings,
+)
+from pydantic import ValidationError
+
+SETTING_MODELS = {
+    "TITLE_PAGE_THEME": MetadataSettings,
+    "STUDENT_NAME": MetadataSettings,
+    "SUPERVISOR_DETAILS": MetadataSettings,
+    "TITLE_TEMPLATE": TemplateSettings,
+    "ASSIGNMENT_TEMPLATE": TemplateSettings,
+    "ANNOTATION_PAGE": AnnotationSettings,
+    "TOC_CONTENT": TocSettings,
+    "TOC_PAGES": TocSettings,
+    "RUSSIAN_LANGUAGE": LanguageSettings,
+}
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_PRESET_PATH = (
-    Path(__file__).resolve().parents[2]
-    / "resources"
-    / "rule_presets"
-    / "department_vkr_2025.yaml"
+    Path(__file__).resolve().parents[2] / "resources" / "rule_presets" / "department_vkr_2025.yaml"
 )
 PRESET_PATHS = {
     "department_vkr_2025": DEFAULT_PRESET_PATH,
@@ -42,6 +59,18 @@ class ProfileService:
             if not isinstance(settings, dict) or not isinstance(settings.get("enabled", True), bool):
                 raise ProfileConfigError(f"Некорректная конфигурация правила {rule_id}.")
             enabled |= settings.get("enabled", True)
+            if rule_id in SETTING_MODELS:
+                try:
+                    SETTING_MODELS[rule_id].model_validate(settings)
+                except ValidationError as exc:
+                    raise ProfileConfigError(f"Настройки {rule_id}: {exc}") from exc
+            if rule_id in {"TITLE_TEMPLATE", "ASSIGNMENT_TEMPLATE"}:
+                from app.services.template_service import resolve_template
+
+                try:
+                    resolve_template(settings)
+                except (ValueError, OSError) as exc:
+                    raise ProfileConfigError(str(exc)) from exc
         if not enabled:
             raise ProfileConfigError("В профиле выключены все правила.")
         return dict(rules)

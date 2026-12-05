@@ -14,6 +14,9 @@ from app.core.config import settings
 from app.domain.models.job import Job
 from app.services.profile_service import ProfileConfigError, ProfileService
 from app.worker.tasks import validate_vkr
+from app.api.schemas.reference import ReferenceData
+from pydantic import ValidationError
+from app.services.docx_upload import read_docx_upload
 
 router = APIRouter()
 
@@ -30,7 +33,26 @@ async def create_job(
     db: AsyncSession = Depends(get_db),
     originality_percent: Optional[float] = Form(None, ge=0, le=100),
     preset: str | None = Form(None),
+    thesis_title: str | None = Form(None),
+    student_name: str | None = Form(None),
+    supervisor_name: str | None = Form(None),
+    supervisor_degree: str | None = Form(None),
+    supervisor_rank: str | None = Form(None),
+    supervisor_degree_absent: bool = Form(False),
+    supervisor_rank_absent: bool = Form(False),
 ) -> JobCreateResponse:
+    if (supervisor_degree_absent and supervisor_degree) or (supervisor_rank_absent and supervisor_rank):
+        raise HTTPException(422, "Для регалий выберите значение или явную отметку об отсутствии.")
+    try:
+        reference = ReferenceData(
+            thesis_title=thesis_title,
+            student_name=student_name,
+            supervisor_name=supervisor_name,
+            supervisor_degree="" if supervisor_degree_absent else supervisor_degree,
+            supervisor_rank="" if supervisor_rank_absent else supervisor_rank,
+        ).model_dump()
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     try:
         rules = await ProfileService.get_active_profile_config(db, profile_id, preset)
     except ProfileConfigError as exc:
@@ -38,10 +60,10 @@ async def create_job(
 
     # 1. Ensure storage directory exists and save uploaded file with unique name
     os.makedirs(settings.TEMP_STORAGE_PATH, exist_ok=True)
-    unique_filename = f"{uuid.uuid4().hex}_{file.filename or 'document.docx'}"
+    unique_filename = f"{uuid.uuid4().hex}.docx"
     file_path = os.path.join(settings.TEMP_STORAGE_PATH, unique_filename)
 
-    file_content = await file.read()
+    file_content = await read_docx_upload(file)
     with open(file_path, "wb") as f:
         f.write(file_content)
 
@@ -62,7 +84,13 @@ async def create_job(
 
     # 4. Enqueue background Celery task
     validate_vkr.delay(
-        str(new_job.id), file_path, profile_id, originality_percent, rules, preset,
+        str(new_job.id),
+        file_path,
+        profile_id,
+        originality_percent,
+        rules,
+        preset,
+        reference,
     )
 
     # 5. Return creation response
@@ -96,4 +124,3 @@ async def get_job_status(
         status=job.status,
         error_message=job.error_message,
     )
-

@@ -10,6 +10,10 @@ class Settings(BaseSettings):
     MAX_FILE_SIZE_MB: int = 50
     TEMP_STORAGE_PATH: str = "/tmp/vkr_storage"
     GOTENBERG_URL: str = "http://gotenberg:3000"
+    PDF_TIMEOUT_SECONDS: float = 30
+    LANGUAGETOOL_URL: str = "http://languagetool:8010"
+    LANGUAGE_TIMEOUT_SECONDS: float = 30
+    OCR_TIMEOUT_SECONDS: float = 60
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -20,4 +24,3 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
-

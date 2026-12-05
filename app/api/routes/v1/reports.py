@@ -103,10 +103,16 @@ async def get_report(
         raw_violations = report.violations.get("items", [])
         raw_stats = report.violations.get("stats")
         raw_profile = report.violations.get("profile")
+        raw_checks = report.violations.get("checks", [])
+        is_complete = report.violations.get("is_complete")
     else:
         raw_violations = report.violations or []
         raw_stats = None
         raw_profile = None
+        raw_checks = []
+        is_complete = None
+    if is_complete is False:
+        summary_text = "Проверка выполнена частично. Подробности и причины указаны по каждому пункту."
 
     stats_schema = (
         DocumentStatsSchema(**raw_stats)
@@ -118,9 +124,7 @@ async def get_report(
         )
     )
 
-    violations_schemas = [
-        ViolationSchema.model_validate(v) for v in raw_violations
-    ]
+    violations_schemas = [ViolationSchema.model_validate(v) for v in raw_violations]
 
     return ReportResponse(
         job_id=str(job.id),
@@ -132,4 +136,6 @@ async def get_report(
         stats=stats_schema,
         violations=violations_schemas,
         profile=raw_profile,
+        checks=raw_checks,
+        is_complete=is_complete,
     )

@@ -15,6 +15,15 @@ from app.rule_engine.rules.structure.document_volume import DocumentVolumeRule
 from app.rule_engine.rules.structure.originality import OriginalityPercentRule
 from app.rule_engine.rules.structure.required_sections import RequiredSectionsRule
 from app.rule_engine.rules.structure.toc_matching import TocMatchingRule
+from app.rule_engine.rules.structure.front_matter import (
+    TitleThemeRule,
+    StudentNameRule,
+    SupervisorDetailsRule,
+    TitleTemplateRule,
+    AssignmentTemplateRule,
+)
+from app.rule_engine.rules.structure.rendered_checks import AnnotationPageRule, TocContentRule, TocPagesRule
+from app.rule_engine.rules.text_quality.russian_language import RussianLanguageRule
 from app.rule_engine.rules.text_quality.ai_generation import AIGenerationCheckRule
 from app.rule_engine.rules.text_quality.anglicisms import AnglicismsRule
 from app.rule_engine.rules.text_quality.homoglyphs import HomoglyphsRule
@@ -25,6 +34,15 @@ from app.rule_engine.rules.typography.indents import ParagraphIndentRule
 from app.rule_engine.rules.typography.margins import MarginsRule
 
 __all__ = [
+    "TitleThemeRule",
+    "StudentNameRule",
+    "SupervisorDetailsRule",
+    "TitleTemplateRule",
+    "AssignmentTemplateRule",
+    "AnnotationPageRule",
+    "TocContentRule",
+    "TocPagesRule",
+    "RussianLanguageRule",
     "AIGenerationCheckRule",
     "AnglicismsRule",
     "AppendicesRule",
