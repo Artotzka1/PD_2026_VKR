@@ -1,0 +1,26 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+@import "tailwindcss";
+
+:root {
+  --bg-page: #FFFFFF;
+  --bg-card: #F3F5F9;
+  --text-main: #111827;
+  --text-secondary: #434D5C;
+  --accent: #1E40AF;
+  --border: #6B7280;
+  --error-text: #991B1B;
+  --error-bg: #FEF2F2;
+  --warning-text: #7A4100;
+  --warning-bg: #FFF7E0;
+  --info-text: #1E40AF;
+  --info-bg: #EFF6FF;
+  --valid-text: #14532D;
+  --valid-bg: #F0FDF4;
+}
+
+body {
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  background-color: var(--bg-page);
+  color: var(--text-main);
+  margin: 0;
+}
